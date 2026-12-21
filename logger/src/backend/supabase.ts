@@ -1,0 +1,306 @@
+import { DEFAULT_PROFILE, type CustomExercise, type Profile, type User, type WorkoutDoc } from '../model';
+import { BackendError, type Backend } from './types';
+
+/**
+ * Supabase, spoken to directly over its two HTTP APIs: GoTrue for accounts
+ * (`/auth/v1`) and PostgREST for rows (`/rest/v1`).
+ *
+ * No SDK: this is the whole surface StrongLog uses, and it keeps the app at the
+ * same handful of dependencies as StrongInsight. What the SDK would otherwise do
+ * and this file therefore does itself:
+ *
+ *  - keeps the session in localStorage and refreshes the access token shortly
+ *    before it expires, with one refresh in flight at a time;
+ *  - picks the session out of the URL fragment after an email-confirmation link.
+ *
+ * The publishable key is public by design. Row-level security on every table is
+ * what keeps one user's rows from another's -- see supabase/schema.sql.
+ */
+
+type Session = {
+  accessToken: string;
+  refreshToken: string;
+  /** Epoch ms. */
+  expiresAt: number;
+  user: User;
+};
+
+type TokenResponse = {
+  access_token?: string;
+  refresh_token?: string;
+  expires_in?: number;
+  user?: { id: string; email?: string };
+};
+
+const SESSION_KEY = 'stronglog:session';
+/** Refresh this long before expiry, so a request never leaves with a dying token. */
+const REFRESH_MARGIN_MS = 60_000;
+/** PostgREST caps a response at 1000 rows by default; page under it. */
+const PAGE = 500;
+const WRITE_CHUNK = 200;
+
+type WorkoutRow = {
+  id: string;
+  title: string;
+  started_at: string;
+  ended_at: string | null;
+  notes: string;
+  exercises: WorkoutDoc['exercises'];
+  source: WorkoutDoc['source'];
+  updated_at: string;
+};
+
+function toRow(w: WorkoutDoc): WorkoutRow {
+  return {
+    id: w.id,
+    title: w.title,
+    started_at: w.startedAt,
+    ended_at: w.endedAt,
+    notes: w.notes,
+    exercises: w.exercises,
+    source: w.source,
+    updated_at: w.updatedAt,
+  };
+}
+
+function fromRow(r: WorkoutRow): WorkoutDoc {
+  return {
+    id: r.id,
+    title: r.title,
+    startedAt: r.started_at,
+    endedAt: r.ended_at,
+    notes: r.notes,
+    exercises: r.exercises,
+    source: r.source,
+    updatedAt: r.updated_at,
+  };
+}
+
+async function errorFrom(res: Response): Promise<BackendError> {
+  let message = 'Request failed (' + res.status + ')';
+  try {
+    const body = (await res.json()) as Record<string, unknown>;
+    const text = body.msg ?? body.error_description ?? body.message ?? body.error;
+    if (typeof text === 'string' && text) message = text;
+  } catch {
+    /* not JSON: keep the status */
+  }
+  return new BackendError(message, res.status);
+}
+
+export class SupabaseBackend implements Backend {
+  readonly mode = 'supabase' as const;
+  private session: Session | null = null;
+  private refreshing: Promise<void> | null = null;
+  private listeners = new Set<(user: User | null) => void>();
+
+  constructor(
+    private readonly url: string,
+    private readonly key: string,
+    private readonly storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = localStorage,
+    private readonly now: () => number = Date.now,
+  ) {
+    this.url = url.replace(/\/+$/, '');
+    try {
+      const raw = this.storage.getItem(SESSION_KEY);
+      if (raw) this.session = JSON.parse(raw) as Session;
+    } catch {
+      this.session = null;
+    }
+  }
+
+  // --- session ---------------------------------------------------------------
+
+  currentUser(): User | null {
+    return this.session?.user ?? null;
+  }
+
+  onAuthChange(listener: (user: User | null) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private setSession(session: Session | null): void {
+    this.session = session;
+    if (session) this.storage.setItem(SESSION_KEY, JSON.stringify(session));
+    else this.storage.removeItem(SESSION_KEY);
+    for (const l of this.listeners) l(session?.user ?? null);
+  }
+
+  private adopt(t: TokenResponse): boolean {
+    if (!t.access_token || !t.refresh_token || !t.user) return false;
+    this.setSession({
+      accessToken: t.access_token,
+      refreshToken: t.refresh_token,
+      expiresAt: this.now() + (t.expires_in ?? 3600) * 1000,
+      user: { id: t.user.id, email: t.user.email ?? '' },
+    });
+    return true;
+  }
+
+  private async auth(path: string, body: unknown, bearer?: string): Promise<Response> {
+    return fetch(this.url + '/auth/v1/' + path, {
+      method: 'POST',
+      headers: {
+        apikey: this.key,
+        'Content-Type': 'application/json',
+        ...(bearer ? { Authorization: 'Bearer ' + bearer } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
+  async signUp(email: string, password: string): Promise<{ needsConfirmation: boolean }> {
+    const back = encodeURIComponent(location.origin + location.pathname);
+    const res = await this.auth('signup?redirect_to=' + back, { email, password });
+    if (!res.ok) throw await errorFrom(res);
+    // With email confirmation on, the answer is the bare user and no tokens.
+    return { needsConfirmation: !this.adopt((await res.json()) as TokenResponse) };
+  }
+
+  async signIn(email: string, password: string): Promise<void> {
+    const res = await this.auth('token?grant_type=password', { email, password });
+    if (!res.ok) throw await errorFrom(res);
+    if (!this.adopt((await res.json()) as TokenResponse)) throw new BackendError('Sign-in returned no session.');
+  }
+
+  async signOut(): Promise<void> {
+    const token = this.session?.accessToken;
+    this.setSession(null);
+    // Best effort: the local session is gone either way.
+    if (token) await this.auth('logout', {}, token).catch(() => undefined);
+  }
+
+  /**
+   * The email-confirmation link lands back here with the session in the URL
+   * fragment. Returns true when one was found and adopted.
+   */
+  async completeRedirect(hash: string): Promise<boolean> {
+    if (!hash.includes('access_token=')) return false;
+    const p = new URLSearchParams(hash.replace(/^#/, ''));
+    const accessToken = p.get('access_token');
+    const refreshToken = p.get('refresh_token');
+    if (!accessToken || !refreshToken) return false;
+    const res = await fetch(this.url + '/auth/v1/user', {
+      headers: { apikey: this.key, Authorization: 'Bearer ' + accessToken },
+    });
+    if (!res.ok) return false;
+    const user = (await res.json()) as { id: string; email?: string };
+    return this.adopt({
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      expires_in: Number(p.get('expires_in') ?? 3600),
+      user,
+    });
+  }
+
+  private async freshToken(): Promise<string> {
+    if (!this.session) throw new BackendError('You are signed out.', 401);
+    if (this.session.expiresAt - this.now() > REFRESH_MARGIN_MS) return this.session.accessToken;
+    this.refreshing ??= (async () => {
+      try {
+        const res = await this.auth('token?grant_type=refresh_token', {
+          refresh_token: this.session?.refreshToken,
+        });
+        if (!res.ok) {
+          // 4xx means the refresh token itself is dead: that is a sign-out.
+          if (res.status >= 400 && res.status < 500) this.setSession(null);
+          throw await errorFrom(res);
+        }
+        if (!this.adopt((await res.json()) as TokenResponse)) throw new BackendError('Session refresh failed.');
+      } finally {
+        this.refreshing = null;
+      }
+    })();
+    await this.refreshing;
+    if (!this.session) throw new BackendError('You are signed out.', 401);
+    return this.session.accessToken;
+  }
+
+  // --- rows ------------------------------------------------------------------
+
+  private async rest(method: string, path: string, body?: unknown, prefer?: string): Promise<Response> {
+    const token = await this.freshToken();
+    const res = await fetch(this.url + '/rest/v1/' + path, {
+      method,
+      headers: {
+        apikey: this.key,
+        Authorization: 'Bearer ' + token,
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(prefer ? { Prefer: prefer } : {}),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    if (!res.ok) throw await errorFrom(res);
+    return res;
+  }
+
+  private async upsert(table: string, conflict: string, rows: unknown[]): Promise<void> {
+    for (let i = 0; i < rows.length; i += WRITE_CHUNK) {
+      await this.rest(
+        'POST',
+        table + '?on_conflict=' + conflict,
+        rows.slice(i, i + WRITE_CHUNK),
+        'resolution=merge-duplicates,return=minimal',
+      );
+    }
+  }
+
+  async getProfile(): Promise<Profile> {
+    const res = await this.rest('GET', 'profiles?select=display_name,unit&limit=1');
+    const row = ((await res.json()) as Array<{ display_name: string; unit: Profile['unit'] }>)[0];
+    return row ? { displayName: row.display_name, unit: row.unit } : DEFAULT_PROFILE;
+  }
+
+  async saveProfile(profile: Profile): Promise<void> {
+    const id = this.session?.user.id;
+    if (!id) throw new BackendError('You are signed out.', 401);
+    await this.upsert('profiles', 'id', [
+      { id, display_name: profile.displayName, unit: profile.unit, updated_at: new Date(this.now()).toISOString() },
+    ]);
+  }
+
+  async listWorkouts(): Promise<WorkoutDoc[]> {
+    const out: WorkoutDoc[] = [];
+    for (let offset = 0; ; offset += PAGE) {
+      const res = await this.rest(
+        'GET',
+        'workouts?select=id,title,started_at,ended_at,notes,exercises,source,updated_at' +
+          '&order=started_at.asc,id.asc&limit=' + PAGE + '&offset=' + offset,
+      );
+      const rows = (await res.json()) as WorkoutRow[];
+      for (const r of rows) out.push(fromRow(r));
+      if (rows.length < PAGE) return out;
+    }
+  }
+
+  async saveWorkouts(workouts: WorkoutDoc[]): Promise<void> {
+    await this.upsert('workouts', 'id', workouts.map(toRow));
+  }
+
+  async deleteWorkout(id: string): Promise<void> {
+    await this.rest('DELETE', 'workouts?id=eq.' + encodeURIComponent(id));
+  }
+
+  async listExercises(): Promise<CustomExercise[]> {
+    const res = await this.rest('GET', 'exercises?select=name,equipment,primary_muscle&order=name.asc');
+    const rows = (await res.json()) as Array<{ name: string; equipment: string; primary_muscle: string }>;
+    return rows.map((r) => ({
+      name: r.name,
+      equipment: r.equipment as CustomExercise['equipment'],
+      primaryMuscle: r.primary_muscle as CustomExercise['primaryMuscle'],
+    }));
+  }
+
+  async saveExercises(exercises: CustomExercise[]): Promise<void> {
+    await this.upsert(
+      'exercises',
+      'user_id,name',
+      exercises.map((e) => ({ name: e.name, equipment: e.equipment, primary_muscle: e.primaryMuscle })),
+    );
+  }
+
+  async deleteExercise(name: string): Promise<void> {
+    await this.rest('DELETE', 'exercises?name=eq.' + encodeURIComponent(name));
+  }
+}

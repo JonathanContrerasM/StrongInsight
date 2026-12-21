@@ -1,0 +1,46 @@
+import type { CustomExercise, Profile, User, WorkoutDoc } from '../model';
+
+/**
+ * Everything StrongLog asks of a server, and nothing else.
+ *
+ * Two implementations: Supabase over plain `fetch`, and an in-browser stand-in
+ * used in development and tests. The views only ever see this interface, so
+ * moving to a different backend later is one new file.
+ */
+export interface Backend {
+  readonly mode: 'supabase' | 'local';
+
+  /** The signed-in user, read synchronously from the stored session. */
+  currentUser(): User | null;
+  onAuthChange(listener: (user: User | null) => void): () => void;
+  /** `needsConfirmation` is true when the account exists but the email link has not been clicked. */
+  signUp(email: string, password: string): Promise<{ needsConfirmation: boolean }>;
+  signIn(email: string, password: string): Promise<void>;
+  signOut(): Promise<void>;
+  /** Adopt a session delivered in the URL fragment by an email link. True when one was found. */
+  completeRedirect?(hash: string): Promise<boolean>;
+
+  getProfile(): Promise<Profile>;
+  saveProfile(profile: Profile): Promise<void>;
+
+  /** Oldest first. */
+  listWorkouts(): Promise<WorkoutDoc[]>;
+  /** Insert or overwrite by id. */
+  saveWorkouts(workouts: WorkoutDoc[]): Promise<void>;
+  deleteWorkout(id: string): Promise<void>;
+
+  listExercises(): Promise<CustomExercise[]>;
+  saveExercises(exercises: CustomExercise[]): Promise<void>;
+  deleteExercise(name: string): Promise<void>;
+}
+
+/** A failure worth showing the user as-is. */
+export class BackendError extends Error {
+  constructor(
+    message: string,
+    readonly status = 0,
+  ) {
+    super(message);
+    this.name = 'BackendError';
+  }
+}

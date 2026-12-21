@@ -28,3 +28,10 @@ jobs:
       - run: npm test
 
       - run: npm run build
+
+      # StrongLog, the logging app in logger/. Same three checks, its own workspace.
+      - run: npm run typecheck -w logger
+
+      - run: npm test -w logger
+
+      - run: npm run build -w logger

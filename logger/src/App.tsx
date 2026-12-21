@@ -1,0 +1,230 @@
+import { useEffect, useState } from 'react';
+import { backend } from './backend';
+import type { User } from './model';
+import { BrandMark } from '../../src/ui/BrandMark';
+import { ThemeControl } from '../../src/ui/ThemeControl';
+import { Button, Notice } from '../../src/ui/primitives';
+import { StoreProvider, useStore } from './state/store';
+import { Auth } from './views/Auth';
+import { Exercises } from './views/Exercises';
+import { History, WorkoutDetail } from './views/History';
+import { Logger } from './views/Logger';
+import { Profile } from './views/Profile';
+
+/**
+ * The shell: a header that matches StrongInsight's, four sections, and a bottom
+ * bar on phones, where this app is actually used. The URL hash is the address,
+ * so Back works and a workout can be linked to.
+ */
+const TABS = [
+  { id: 'log', label: 'Log' },
+  { id: 'history', label: 'History' },
+  { id: 'exercises', label: 'Exercises' },
+  { id: 'profile', label: 'Profile' },
+] as const;
+type Tab = (typeof TABS)[number]['id'];
+type Route = { tab: Tab; detail: string | null };
+
+export function routeFromHash(hash: string): Route {
+  const [head, detail] = hash.replace(/^#/, '').split('/');
+  const tab = TABS.find((t) => t.id === head)?.id ?? 'log';
+  return { tab, detail: tab === 'history' && detail ? decodeURIComponent(detail) : null };
+}
+
+function Icon({ tab }: { tab: Tab }) {
+  const common = {
+    width: 20,
+    height: 20,
+    viewBox: '0 0 20 20',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.6,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true,
+  };
+  if (tab === 'log') {
+    // A barbell.
+    return (
+      <svg {...common}>
+        <path d="M3 7v6M6 5v10M14 5v10M17 7v6M6 10h8" />
+      </svg>
+    );
+  }
+  if (tab === 'history') {
+    return (
+      <svg {...common}>
+        <circle cx="10" cy="10" r="7" />
+        <path d="M10 6v4l2.5 2" />
+      </svg>
+    );
+  }
+  if (tab === 'exercises') {
+    return (
+      <svg {...common}>
+        <path d="M4 5h12M4 10h12M4 15h8" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <circle cx="10" cy="7" r="3" />
+      <path d="M4 17c.8-3 3.2-4.5 6-4.5s5.2 1.5 6 4.5" />
+    </svg>
+  );
+}
+
+function Shell() {
+  const store = useStore();
+  const [route, setRoute] = useState<Route>(() => routeFromHash(location.hash));
+
+  useEffect(() => {
+    const onHash = () => setRoute(routeFromHash(location.hash));
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  const go = (tab: Tab, detail?: string) => {
+    location.hash = '#' + tab + (detail ? '/' + encodeURIComponent(detail) : '');
+    window.scrollTo(0, 0);
+  };
+  const inProgress = store.active !== null;
+
+  return (
+    <div className="flex min-h-screen flex-col bg-canvas">
+      <header className="sticky top-0 z-40 border-b border-line bg-canvas/85 backdrop-blur-md">
+        <div className="mx-auto flex h-14 w-full max-w-2xl items-center gap-3 px-4">
+          <div className="flex shrink-0 items-center gap-2.5">
+            <BrandMark />
+            <span className="text-sm font-bold tracking-[0.14em] text-ink">STRONGLOG</span>
+          </div>
+          <nav className="ml-2 hidden h-14 items-center gap-1 sm:flex" aria-label="Sections">
+            {TABS.map((t) => {
+              const activeTab = route.tab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => go(t.id)}
+                  aria-current={activeTab ? 'page' : undefined}
+                  className={
+                    'relative flex h-14 items-center px-2.5 text-sm font-medium transition-colors ' +
+                    (activeTab ? 'text-ink' : 'text-dim hover:text-ink')
+                  }
+                >
+                  {t.label}
+                  {activeTab && <span aria-hidden className="absolute inset-x-2 bottom-0 h-0.5 bg-accent" />}
+                </button>
+              );
+            })}
+          </nav>
+          <div className="ml-auto flex items-center gap-3">
+            {inProgress && route.tab !== 'log' && (
+              <Button variant="primary" size="sm" onClick={() => go('log')}>
+                Resume
+              </Button>
+            )}
+            <ThemeControl size="sm" />
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-2xl flex-1 px-4 pb-24 pt-5 sm:pb-10">
+        {store.status === 'loading' && <p className="hud-label py-10 text-center">Loading your training...</p>}
+        {store.status === 'error' && (
+          <div className="space-y-3">
+            <Notice tone="danger" title="Your data could not be loaded">
+              {store.error}
+            </Notice>
+            <div className="flex gap-2">
+              <Button onClick={store.reload}>Try again</Button>
+              <Button variant="ghost" onClick={() => void backend.signOut()}>
+                Sign out
+              </Button>
+            </div>
+          </div>
+        )}
+        {store.status === 'ready' && (
+          <>
+            {route.tab === 'log' && <Logger onFinished={(id) => go('history', id)} />}
+            {route.tab === 'history' &&
+              (route.detail ? (
+                <WorkoutDetail id={route.detail} onBack={() => go('history')} onEdit={() => go('log')} />
+              ) : (
+                <History onOpen={(id) => go('history', id)} />
+              ))}
+            {route.tab === 'exercises' && <Exercises />}
+            {route.tab === 'profile' && <Profile />}
+          </>
+        )}
+      </main>
+
+      <nav
+        className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas/95 backdrop-blur-md sm:hidden"
+        aria-label="Sections"
+      >
+        <div className="mx-auto grid max-w-2xl grid-cols-4">
+          {TABS.map((t) => {
+            const activeTab = route.tab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => go(t.id)}
+                aria-current={activeTab ? 'page' : undefined}
+                className={
+                  'relative flex flex-col items-center gap-0.5 py-2 text-[0.6875rem] font-medium ' +
+                  (activeTab ? 'text-accent-ink' : 'text-dim')
+                }
+              >
+                <Icon tab={t.id} />
+                {t.label}
+                {t.id === 'log' && inProgress && (
+                  <span aria-label="Workout in progress" className="absolute right-[32%] top-1.5 h-2 w-2 rounded-full bg-accent" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}
+
+export default function App() {
+  const [user, setUser] = useState<User | null>(() => backend.currentUser());
+  // An email-confirmation link lands here with the session in the URL fragment.
+  const [resolving, setResolving] = useState(() => location.hash.includes('access_token='));
+
+  useEffect(() => backend.onAuthChange(setUser), []);
+  useEffect(() => {
+    if (!resolving) return;
+    const hash = location.hash;
+    history.replaceState(null, '', location.pathname + location.search);
+    void (backend.completeRedirect?.(hash) ?? Promise.resolve(false)).finally(() => setResolving(false));
+  }, [resolving]);
+
+  if (resolving) return <p className="hud-label py-16 text-center">Signing you in...</p>;
+  if (!user) {
+    return (
+      <div className="flex min-h-screen flex-col bg-canvas">
+        <header className="border-b border-line">
+          <div className="mx-auto flex h-14 w-full max-w-2xl items-center gap-2.5 px-4">
+            <BrandMark />
+            <span className="text-sm font-bold tracking-[0.14em] text-ink">STRONGLOG</span>
+            <div className="ml-auto">
+              <ThemeControl size="sm" />
+            </div>
+          </div>
+        </header>
+        <Auth />
+      </div>
+    );
+  }
+  return (
+    // Keyed by user so nothing from one account can linger in memory for the next.
+    <StoreProvider key={user.id} user={user}>
+      <Shell />
+    </StoreProvider>
+  );
+}

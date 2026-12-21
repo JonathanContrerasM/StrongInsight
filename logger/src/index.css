@@ -1,0 +1,17 @@
+/*
+ * StrongLog has no palette of its own. This pulls in StrongInsight's stylesheet
+ * -- tokens, dark mode, base rules -- so the two apps are one design by
+ * construction. The @source lines tell Tailwind to scan this app and the shared
+ * components it imports for class names.
+ */
+@import "../../src/index.css";
+@source "./";
+@source "../../src/ui";
+@source "../../src/views/ColumnMapper.tsx";
+
+@layer components {
+  /* The bottom bar must clear the home indicator on phones with no bezel. */
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
