@@ -7,6 +7,9 @@ original build specification disagreed with the file, the file won. This page is
 looks the way it does: the shape of the export, the places its structure is ambiguous, and the one
 ordering in `src/ingest/classifyRow.ts` that silently loses 81 real sets if it is reversed.
 
+Strong is the reference format and most of this page is about it. Hevy and mapped CSVs are
+covered in [Other sources](#other-sources-hevy-a-mapped-csv-and-merging) at the end.
+
 See also [Architecture](architecture.md) for how the parsed model is layered, and
 [Analysis decisions](analysis.md) for what is built on top of it.
 
@@ -218,3 +221,53 @@ correcting a `loadType` or a bodyweight entry retroactively fixes all history.
 real sets, so they count in set counts, but they are excluded from volume and e1RM and flagged
 `isUnloaded` so later charts can decide. A `null` weight means *missing data* and is kept distinct
 from a `0`.
+
+---
+
+## Other sources: Hevy, a mapped CSV, and merging
+
+Every reader emits the same `ParseResult`, so nothing above `ingest/` knows where a set came
+from. `ingest/sources.ts` picks the reader from the header row.
+
+### Hevy
+
+Fourteen fixed English columns, one row per set, newest workout first:
+`title, start_time, end_time, description, exercise_title, superset_id, exercise_notes,
+set_index, set_type, weight_kg | weight_lbs, reps, distance_km | distance_miles,
+duration_seconds, rpe`.
+
+- **The unit is in the header** (`weight_kg` or `weight_lbs`), so the import-unit setting is not
+  consulted and the report says `from the header`.
+- **Dates are localised text** (`26 May 2023, 18:04`, month words in the account's language).
+  `ingest/dates.ts` reads ISO, numeric day/month orders and month names in seven languages, and
+  refuses a date that only parses by rolling over (31 Feb).
+- **`set_type`** is `normal`, `warmup`, `dropset` or `failure`. A failure set is a working set
+  taken to failure: it is counted as working and tallied separately. An unknown type is reported
+  and the row is not imported, the same rule as an unknown Strong set-order token.
+- **A blank weight is "not recorded"**, not zero. It stays null and the bodyweight model decides
+  what the set weighed, exactly as for a Strong pull up logged at 0.
+- Session duration is `end_time - start_time`, dropped when it exceeds twelve hours (a workout
+  left running overnight).
+
+### Any other CSV
+
+A file that is neither raises `NeedsMappingError` carrying the header and first rows; the Import
+tab answers with a column mapper. Date and exercise are required; weight, reps, workout name, set
+type, RPE, seconds, notes and a per-row unit column are optional. The mapping is saved on the
+stored import, so a re-parse after a parser change needs no second round of questions. Rows are
+grouped into workouts by day and workout name. Wide layouts (one column per exercise) are not
+supported.
+
+### Merging
+
+`mergeParses` folds several imports into one history, first file wins:
+
+- A later file's workout is dropped as a duplicate when one already exists on the same day and
+  either starts within 90 seconds of it or has the identical set-by-set signature. That covers
+  re-exports of the same app and the same session logged twice.
+- Exercise names that differ only by case, spacing or punctuation are respelled to the first
+  file's spelling, so `Bench Press (Barbell)` and `bench press (barbell)` are one lift. Anything
+  further apart (`Bench Press` vs `Barbell Bench Press`) is left alone: the tagging tray's
+  aliases are the place to join those, where a person decides.
+- The Import tab lists every source with what it contributed, and how many workouts were dropped
+  and names respelled.

@@ -11,13 +11,14 @@ import {
 import type {
   BodyweightEntry,
   ExerciseMeta,
+  GenericMapping,
   RawImport,
   Settings,
   Workout,
 } from '../model/types';
 import { DEFAULT_SETTINGS } from '../model/types';
-import { parseCsv, type ParseResult } from '../ingest/parseCsv';
-import { HeaderMappingError } from '../ingest/headerMap';
+import type { ParseResult } from '../ingest/parseCsv';
+import { parseAll, parseWorkoutCsv } from '../ingest/sources';
 import { emptyReport } from '../ingest/report';
 import { buildMetaIndex, type MetaIndex } from '../meta/metaIndex';
 import { guessMeta } from '../meta/guessMeta';
@@ -30,6 +31,7 @@ import {
   loadAll,
   resetAll,
   saveBodyweight,
+  saveExtras,
   saveImport,
   saveMeta,
   saveSettings,
@@ -55,6 +57,8 @@ export type WorkoutData = {
 
   current: RawImport | null;
   archive: RawImport[];
+  /** Exports merged in after `current`, in the order they were added. */
+  extras: RawImport[];
   settings: Settings;
   bodyweight: BodyweightEntry[];
   meta: Record<string, ExerciseMeta>;
@@ -86,7 +90,14 @@ export type WorkoutData = {
   observed: Map<string, ObservedExercise>;
   unconfirmedCount: number;
 
-  importCsv(text: string, filename: string): Promise<void>;
+  /**
+   * `replace` (the default) swaps the primary export and archives the old one;
+   * `add` merges the file into the history alongside it. A `mapping` is needed
+   * only for a CSV that is neither Strong's nor Hevy's.
+   */
+  importCsv(text: string, filename: string, opts?: ImportOptions): Promise<void>;
+  /** Drop one merged-in export, by its position in `extras`. */
+  removeExtra(index: number): void;
   updateMeta(name: string, patch: Partial<ExerciseMeta>): void;
   confirmMeta(name: string): void;
   confirmAll(): void;
@@ -96,6 +107,8 @@ export type WorkoutData = {
   reset(): Promise<void>;
   rollbackTo(item: RawImport): Promise<void>;
 };
+
+export type ImportOptions = { mode?: 'replace' | 'add'; mapping?: GenericMapping };
 
 export type ObservedExercise = {
   name: string;
@@ -120,6 +133,7 @@ export function WorkoutDataProvider({ children }: { children: ReactNode }) {
   const [warnings, setWarnings] = useState<ValidationWarning[]>([]);
   const [current, setCurrent] = useState<RawImport | null>(null);
   const [archive, setArchive] = useState<RawImport[]>([]);
+  const [extras, setExtras] = useState<RawImport[]>([]);
   const [meta, setMeta] = useState<Record<string, ExerciseMeta>>({});
   const [bodyweight, setBodyweightState] = useState<BodyweightEntry[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -136,6 +150,7 @@ export function WorkoutDataProvider({ children }: { children: ReactNode }) {
       if (cancelled) return;
       setCurrent(s.current);
       setArchive(s.archive);
+      setExtras(s.extras);
       setMeta(s.meta);
       setBodyweightState(s.bodyweight);
       setSettings(s.settings);
@@ -151,24 +166,23 @@ export function WorkoutDataProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // --- M1: parse. Depends on text + import unit ONLY. -------------------------
-  const text = current?.text ?? '';
-  const unit = current?.unit ?? 'kg';
+  // --- M1: parse. Depends on the stored files ONLY -- their text, import unit
+  // and column mapping -- never on metadata or settings. Several files are
+  // parsed independently and merged; re-reading all of them when one is added
+  // costs milliseconds and keeps the merge a pure function of the list.
   const { result: parsed, error: parseError } = useMemo((): {
     result: ParseResult;
     error: string | null;
   } => {
-    if (text === '') return { result: EMPTY_PARSE, error: null };
+    if (current === null || current.text === '') return { result: EMPTY_PARSE, error: null };
     try {
-      return { result: parseCsv(text, { unit }), error: null };
+      return { result: parseAll([current, ...extras]), error: null };
     } catch (err) {
       // A stored import whose headers we can no longer map: degrade to an empty
       // model and show why, rather than white-screening the whole app.
-      const message =
-        err instanceof HeaderMappingError || err instanceof Error ? err.message : String(err);
-      return { result: EMPTY_PARSE, error: message };
+      return { result: EMPTY_PARSE, error: err instanceof Error ? err.message : String(err) };
     }
-  }, [text, unit]);
+  }, [current, extras]);
 
   // --- M2: what the CSV actually contains ------------------------------------
   const observed = useMemo(() => {
@@ -273,20 +287,37 @@ export function WorkoutDataProvider({ children }: { children: ReactNode }) {
 
   // --- actions ----------------------------------------------------------------
   const importCsv = useCallback(
-    async (csvText: string, filename: string) => {
-      // Validate before persisting: an unparseable file must not replace a good one.
-      parseCsv(csvText, { filename, unit: settings.inputUnit });
+    async (csvText: string, filename: string, opts: ImportOptions = {}) => {
+      // Validate before persisting: an unparseable file must not replace a good
+      // one. Throws NeedsMappingError for a file that needs its columns named.
+      parseWorkoutCsv(csvText, { filename, unit: settings.inputUnit, mapping: opts.mapping });
       const next: RawImport = {
         text: csvText,
         importedAt: Date.now(),
         filename,
         unit: settings.inputUnit,
+        ...(opts.mapping ? { mapping: opts.mapping } : {}),
       };
+      if (opts.mode === 'add' && current !== null) {
+        const list = [...extras, next];
+        await saveExtras(list);
+        setExtras(list);
+        return;
+      }
       await saveImport(next);
       setArchive((prev) => (current ? [current, ...prev].slice(0, 5) : prev));
       setCurrent(next);
     },
-    [current, settings.inputUnit],
+    [current, extras, settings.inputUnit],
+  );
+
+  const removeExtra = useCallback(
+    (index: number) => {
+      const list = extras.filter((_, i) => i !== index);
+      setExtras(list);
+      void saveExtras(list);
+    },
+    [extras],
   );
 
   const commitMeta = useCallback((updater: (prev: Record<string, ExerciseMeta>) => Record<string, ExerciseMeta>) => {
@@ -362,6 +393,7 @@ export function WorkoutDataProvider({ children }: { children: ReactNode }) {
     clearComparePerson();
     setCurrent(null);
     setArchive([]);
+    setExtras([]);
     setMeta({});
     setBodyweightState([]);
     setSettings(DEFAULT_SETTINGS);
@@ -380,6 +412,7 @@ export function WorkoutDataProvider({ children }: { children: ReactNode }) {
     parseError,
     current,
     archive,
+    extras,
     settings,
     bodyweight,
     meta,
@@ -395,6 +428,7 @@ export function WorkoutDataProvider({ children }: { children: ReactNode }) {
     observed,
     unconfirmedCount,
     importCsv,
+    removeExtra,
     updateMeta,
     confirmMeta,
     confirmAll,

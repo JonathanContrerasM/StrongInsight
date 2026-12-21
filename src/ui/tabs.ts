@@ -17,6 +17,7 @@ export type Tab =
   | 'sessions'
   | 'recovery'
   | 'compare'
+  | 'recap'
   | 'tray'
   | 'import'
   | 'settings';
@@ -41,6 +42,7 @@ export const TABS: readonly TabSpec[] = [
   { id: 'sessions', label: 'Sessions', needsData: true, utility: false },
   { id: 'recovery', label: 'Recovery', needsData: true, utility: false },
   { id: 'compare', label: 'Compare', needsData: true, utility: false },
+  { id: 'recap', label: 'Recap', needsData: true, utility: false },
   { id: 'tray', label: 'Tagging tray', needsData: true, utility: false },
   { id: 'import', label: 'Import', needsData: false, utility: true },
   { id: 'settings', label: 'Settings', needsData: false, utility: true },

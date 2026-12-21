@@ -29,12 +29,17 @@ One hook, `src/store/useWorkoutData.tsx`, mounted once and shared by context. Wi
 builds its own chain and parses twice.
 
 ```
-[M1] parsed    = useMemo(parseCsv(text, {unit}), [text, unit])   <- deps: text + unit ONLY
+[M1] parsed    = useMemo(parseAll([current, ...extras]), [current, extras])   <- raw imports ONLY
 [M2] observed  = useMemo(..., [parsed.sets])  -> feeds the auto-extension effect
 [M3] metaIndex = useMemo(buildMetaIndex(meta), [meta])           <- flattens aliases
 [M4] bwAt      = useMemo(..., [bodyweight, defaultBodyweightKg])
 [M5] sets      = useMemo(enrichSets(parsed.sets, metaIndex, bwAt), [...])
 ```
+
+M1 goes through `ingest/sources.ts`: each stored import is read by the reader its header selects
+(Strong, Hevy, or the generic reader with the column mapping saved on the import), and
+`mergeParses` folds them into one `ParseResult`. With a single import the result is returned by
+identity, so nothing downstream changes for someone with one file.
 
 `unit` is the **import-time** unit stamped on `raw:current`, never `settings.displayUnit` — those
 must stay separate or toggling the display unit re-parses the corpus. Weight is stored in kg
@@ -85,6 +90,7 @@ Two decisions worth knowing:
 idb:
   raw:current     -> { text, importedAt, filename, unit }
   raw:archive     -> last 5 imports (ring buffer, written under the same lock)
+  raw:extra       -> RawImport[]: further exports merged into the history, in the order added
   meta:exercises  -> Record<string, ExerciseMeta>
   meta:bodyweight -> { date, kg }[]
   settings        -> { inputUnit, displayUnit, weekStartsOn, defaultBodyweightKg }

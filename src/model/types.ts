@@ -154,6 +154,32 @@ export const DEFAULT_SETTINGS: Settings = {
   bodyFigure: 'male',
 };
 
+/**
+ * How the columns of a CSV that is neither Strong's nor Hevy's map onto a set.
+ *
+ * Values are the file's own HEADER TEXT, not indexes, so the mapping survives a
+ * re-export that reorders columns. Stored on the import because the raw text is
+ * what is persisted: without it the file could not be re-read after a reload.
+ */
+export type GenericMapping = {
+  date: string;
+  exercise: string;
+  weight?: string;
+  reps?: string;
+  /** Workout or routine name. Without one, each day is one workout. */
+  workout?: string;
+  /** A warm-up / drop-set marker column. */
+  setType?: string;
+  rpe?: string;
+  notes?: string;
+  /** Seconds held, for isometric work. */
+  seconds?: string;
+  /** A per-row unit cell ("kgs" / "lbs"), which beats the import's unit. */
+  unitColumn?: string;
+  /** Which number is the day in an all-numeric date such as 03/04/2025. */
+  dateOrder: 'dmy' | 'mdy';
+};
+
 export type RawImport = {
   text: string;
   importedAt: number;
@@ -165,6 +191,8 @@ export type RawImport = {
    * current one. Tagging each import prevents a silent 2.2x error.
    */
   unit: WeightUnit;
+  /** Present only on a user-mapped CSV. Strong and Hevy files are recognised by header. */
+  mapping?: GenericMapping;
 };
 
 /** Absolute kilograms, or divided by each lifter's own bodyweight. */

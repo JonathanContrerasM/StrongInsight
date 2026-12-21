@@ -20,6 +20,7 @@ import {
 export const KEYS = {
   rawCurrent: 'raw:current',
   rawArchive: 'raw:archive',
+  rawExtra: 'raw:extra',
   metaExercises: 'meta:exercises',
   metaBodyweight: 'meta:bodyweight',
   settings: 'settings',
@@ -69,6 +70,8 @@ async function readRaw(key: string): Promise<unknown> {
 export type LoadedState = {
   current: RawImport | null;
   archive: RawImport[];
+  /** Further exports merged into the history after `current` -- another app, an older file. */
+  extras: RawImport[];
   meta: Record<string, ExerciseMeta>;
   bodyweight: BodyweightEntry[];
   settings: Settings;
@@ -79,10 +82,11 @@ export type LoadedState = {
 
 export async function loadAll(): Promise<LoadedState> {
   const warnings: ValidationWarning[] = [];
-  const [rawCurrent, rawArchive, metaExercises, metaBodyweight, rawSettings, rawCompare] =
+  const [rawCurrent, rawArchive, rawExtra, metaExercises, metaBodyweight, rawSettings, rawCompare] =
     await Promise.all([
       readRaw(KEYS.rawCurrent),
       readRaw(KEYS.rawArchive),
+      readRaw(KEYS.rawExtra),
       readRaw(KEYS.metaExercises),
       readRaw(KEYS.metaBodyweight),
       readRaw(KEYS.settings),
@@ -92,6 +96,7 @@ export async function loadAll(): Promise<LoadedState> {
   return {
     current: readRawImport(KEYS.rawCurrent, rawCurrent, warnings),
     archive: readRawArchive(rawArchive, warnings),
+    extras: readRawArchive(rawExtra, warnings, KEYS.rawExtra),
     meta: readMetaMap(metaExercises, warnings),
     bodyweight: readBodyweight(metaBodyweight, warnings),
     settings: readSettings(rawSettings, warnings),
@@ -124,6 +129,11 @@ export function saveImport(next: RawImport): Promise<void> {
     await put(KEYS.rawArchive, archive.slice(0, ARCHIVE_LIMIT));
     await put(KEYS.rawCurrent, next);
   });
+}
+
+/** The merged-in exports, replaced as a whole: the list is short and rarely changes. */
+export function saveExtras(extras: RawImport[]): Promise<void> {
+  return withLock(KEYS.rawExtra, () => put(KEYS.rawExtra, extras));
 }
 
 export function saveMeta(meta: Record<string, ExerciseMeta>): Promise<void> {

@@ -237,6 +237,49 @@ the chart is for.
 
 ---
 
+## Lift status: what to do next, not just what happened
+
+The gated findings below are careful and, for most people most weeks, not actionable: "you train
+on Mondays" changes nothing. The top of the Improvements tab therefore answers a narrower
+question for every lift trained in the last 12 weeks (`src/derive/liftStatus.ts`): is it going
+up, flat, or down, and what is the next move.
+
+- **Input**: the best non-warm-up set per session, as estimated 1RM, over the 84 days before the
+  last session. A lift needs four sessions spanning three weeks, the last within six weeks.
+- **A state needs two things at once**: a least-squares slope with |z| >= 1.96, *and* a fitted
+  change of at least 2.5% of the lift. Either alone is how a tracker ends up calling noise a
+  trend.
+- **Stalled is a claim, not a default.** It is an equivalence test: the slope's confidence band
+  has to sit inside +/-2.5%. A lift that is merely too noisy to call is listed as not called.
+- **Lifts only trained above 12 reps** have no honest 1RM, so they are tracked on an uncapped
+  Epley index, labelled as an index, and never shown as a 1RM.
+- **The advice is structured data** (`add-reps`, `add-load`, `ease-off`, `train-more`, `keep`),
+  turned into a sentence in the view. Double progression: add reps at the same load up to the
+  top of the range, then take the next plate the equipment allows and start again. A regressing
+  lift trained as often as before reads as fatigue and gets a lighter week; one trained less
+  often gets told that instead.
+
+Weekly sets per muscle reuses the Recovery tab's set count unchanged, over twelve rolling weeks,
+so the two tabs cannot disagree. Nothing here is corrected for multiple comparisons the way the
+findings are: it is a status board for every lift, shown with its evidence, not a search for the
+worst one.
+
+---
+
+## The Recap tab
+
+`derive/recap.ts` reduces the header's date range to counts and maxima, so the card cannot
+disagree with the dashboard. The card is one SVG whose colours are all token attributes;
+`ui/download.ts` resolves those tokens to the current theme's values, serialises the SVG and
+draws it to a canvas for the PNG. No font or image is fetched.
+
+`derive/aiSummary.ts` writes the *conclusions* (lift states, weekly sets, frequency, recent
+records, surviving findings, and how each number was computed) rather than raw sets: a model
+handed ten thousand rows redoes the arithmetic and gets bodyweight lifts wrong. The app copies
+the text to the clipboard and stops there; it calls no model itself.
+
+---
+
 ## The Improvements tab: refusing to confabulate
 
 A weakness engine finds weaknesses whether or not any exist. Search seven weekdays for the one

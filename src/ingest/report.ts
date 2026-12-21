@@ -7,9 +7,29 @@ import type { WeightUnit } from '../model/types';
  */
 export type UnknownToken = { raw: string; line: number; exerciseName: string };
 
+/** Which app's export shape a file was read as. `generic` is a user-mapped CSV. */
+export type SourceKind = 'strong' | 'hevy' | 'generic';
+
+/** One imported file, as it ended up in the merged history. */
+export type SourceSummary = {
+  filename: string;
+  source: SourceKind;
+  /** Sets and workouts this file contributed AFTER de-duplication. */
+  sets: number;
+  workouts: number;
+  dateRange: { from: Date; to: Date } | null;
+  /** Workouts dropped because an earlier file already had the same session. */
+  duplicateWorkouts: number;
+  /** Exercise names respelled to match an earlier file ("bench press (barbell)"). */
+  renamedExercises: number;
+};
+
 export type ImportReport = {
   filename: string;
   importedAt: number;
+  source: SourceKind;
+  /** Every file behind this history, primary first. One entry for a single import. */
+  sources: SourceSummary[];
 
   delimiter: string;
   delimiterConfident: boolean;
@@ -24,6 +44,10 @@ export type ImportReport = {
   workingSets: number;
   warmupSets: number;
   dropSets: number;
+  /** Sets the source marked as taken to failure. Counted as working sets. */
+  failureSets: number;
+  /** Rows with no exercise or nothing logged, skipped by the generic reader. */
+  rowsSkipped: number;
 
   /** Every row classified as rest, including malformed ones we could not attach. */
   restRowsSeen: number;
@@ -54,6 +78,8 @@ export function emptyReport(filename: string, importedAt: number): ImportReport 
   return {
     filename,
     importedAt,
+    source: 'strong',
+    sources: [],
     delimiter: ',',
     delimiterConfident: false,
     headersRecognised: [],
@@ -66,6 +92,8 @@ export function emptyReport(filename: string, importedAt: number): ImportReport 
     workingSets: 0,
     warmupSets: 0,
     dropSets: 0,
+    failureSets: 0,
+    rowsSkipped: 0,
     restRowsSeen: 0,
     restRowsCollapsed: 0,
     orphanRestRows: 0,

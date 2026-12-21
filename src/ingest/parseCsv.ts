@@ -60,7 +60,7 @@ export function parseStrongDate(raw: string | undefined): Date | null {
 }
 
 /** Canonical local wall-clock key. Stable across DST and export format changes. */
-function dateKey(d: Date): string {
+export function dateKey(d: Date): string {
   const p = (n: number, w = 2) => String(n).padStart(w, '0');
   return (
     p(d.getFullYear(), 4) +
@@ -78,7 +78,7 @@ function dateKey(d: Date): string {
 }
 
 /** Small, fast, dependency-free string hash (FNV-1a, base36). */
-function hash(s: string): string {
+export function hash(s: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);

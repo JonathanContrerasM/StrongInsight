@@ -1,8 +1,10 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { useWorkoutData } from '../store/useWorkoutData';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useWorkoutData, type ImportOptions } from '../store/useWorkoutData';
+import { NeedsMappingError, type HeaderPeek } from '../ingest/parseGenericCsv';
+import { ColumnMapper, SOURCE_LABEL } from './ColumnMapper';
 import { formatDate, formatDuration } from '../format';
 import { isBodyweightRelative } from '../model/effectiveLoad';
-import { Badge, Card, Field, Input, Notice, SectionLabel, Tile, type Tone } from '../ui/primitives';
+import { Badge, Button, Card, Field, Input, Notice, SectionLabel, Tile, type Tone } from '../ui/primitives';
 import { CsvDropzone } from '../ui/CsvDropzone';
 import { BodyweightEditor } from './BodyweightEditor';
 
@@ -11,20 +13,52 @@ export function Import() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const handleFile = useCallback(
-    async (file: File) => {
+  /** A file that is neither Strong's nor Hevy's, waiting for its columns to be named. */
+  const [pending, setPending] = useState<{
+    text: string;
+    filename: string;
+    peek: HeaderPeek;
+    mode: 'replace' | 'add';
+  } | null>(null);
+  const addRef = useRef<HTMLInputElement>(null);
+
+  const runImport = useCallback(
+    async (text: string, filename: string, opts: ImportOptions) => {
       setError(null);
       setBusy(true);
       try {
-        const text = await file.text();
-        await data.importCsv(text, file.name);
+        await data.importCsv(text, filename, opts);
+        setPending(null);
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        if (err instanceof NeedsMappingError && !opts.mapping) {
+          setPending({ text, filename, peek: err.peek, mode: opts.mode ?? 'replace' });
+        } else {
+          setError(err instanceof Error ? err.message : String(err));
+        }
       } finally {
         setBusy(false);
       }
     },
     [data],
+  );
+
+  const handleFile = useCallback(
+    async (file: File, mode: 'replace' | 'add' = 'replace') => {
+      setPending(null);
+      await runImport(await file.text(), file.name, { mode });
+    },
+    [runImport],
+  );
+
+  const mapper = pending && (
+    <ColumnMapper
+      filename={pending.filename}
+      peek={pending.peek}
+      unit={data.settings.inputUnit}
+      busy={busy}
+      onCancel={() => setPending(null)}
+      onConfirm={(mapping) => void runImport(pending.text, pending.filename, { mode: pending.mode, mapping })}
+    />
   );
 
   const r = data.report;
@@ -53,9 +87,13 @@ export function Import() {
       onFile={(f) => void handleFile(f)}
       busy={busy}
       compact={hasImport}
-      title="Drop your Strong CSV export here"
+      title="Drop your Strong or Hevy export here"
       busyTitle="Reading your export..."
-      subtitle="or click to choose a file · importing replaces the current history, and the previous import is archived"
+      subtitle={
+        hasImport
+          ? 'or click to choose a file · this replaces your main export, and the previous one is archived'
+          : 'or click to choose a file · any other one-row-per-set CSV works too, you just say which column is which'
+      }
     />
   );
 
@@ -73,13 +111,15 @@ export function Import() {
             <span className="text-accent-ink">read properly.</span>
           </h1>
           <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-dim">
-            StrongInsight turns a Strong CSV export into the analysis the app itself never shows
-            you &mdash; real volume with bodyweight counted, split detection, balance, and how your
+            StrongInsight turns a Strong or Hevy export into the analysis the app itself never
+            shows you &mdash; real volume with bodyweight counted, split detection, balance, and how your
             training actually changed over time.
           </p>
         </div>
 
         {dropzone}
+
+        {mapper && <div className="mt-4">{mapper}</div>}
 
         {error && (
           <div className="mt-4">
@@ -119,10 +159,67 @@ export function Import() {
     <div className="space-y-6">
       {dropzone}
 
+      {mapper}
+
       {error && (
         <Notice tone="danger" title="Import failed">
           <p className="whitespace-pre-wrap">{error}</p>
         </Notice>
+      )}
+
+      {hasImport && !data.parseError && (
+        <Card
+          title="What this history is built from"
+          subtitle="Add a second export -- another app, or an older file -- and it is merged in. A session both files describe is counted once, and names that differ only by capitals or spacing are treated as one exercise."
+          actions={
+            <>
+              <input
+                ref={addRef}
+                type="file"
+                accept=".csv,text/csv"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void handleFile(file, 'add');
+                  e.target.value = '';
+                }}
+              />
+              <Button size="sm" onClick={() => addRef.current?.click()} disabled={busy}>
+                Add another export
+              </Button>
+            </>
+          }
+        >
+          <ul className="divide-y divide-line">
+            {r.sources.map((src, i) => (
+              <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+                <Badge tone={i === 0 ? 'accent' : 'neutral'}>{SOURCE_LABEL[src.source]}</Badge>
+                <span className="font-medium text-ink">{src.filename}</span>
+                <span className="num text-dim">
+                  {src.workouts.toLocaleString()} workouts &middot; {src.sets.toLocaleString()} sets
+                  {src.dateRange &&
+                    ' · ' + formatDate(src.dateRange.from) + ' → ' + formatDate(src.dateRange.to)}
+                </span>
+                {src.duplicateWorkouts > 0 && (
+                  <span className="text-xs text-faint">
+                    {src.duplicateWorkouts.toLocaleString()} already in an earlier file, skipped
+                  </span>
+                )}
+                {src.renamedExercises > 0 && (
+                  <span className="text-xs text-faint">
+                    {src.renamedExercises} {src.renamedExercises === 1 ? 'name' : 'names'} matched to
+                    an earlier spelling
+                  </span>
+                )}
+                {i > 0 && (
+                  <Button size="sm" variant="ghost" className="ml-auto" onClick={() => data.removeExtra(i - 1)}>
+                    Remove
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
 
       {data.parseError && (
@@ -219,7 +316,11 @@ export function Import() {
             <Tile label="Working sets" value={r.workingSets.toLocaleString()} />
             <Tile label="Warm-ups" value={r.warmupSets.toLocaleString()} />
             <Tile label="Drop sets" value={r.dropSets.toLocaleString()} />
-            <Tile label="Rest rows collapsed" value={r.restRowsCollapsed.toLocaleString()} />
+            {r.failureSets > 0 ? (
+              <Tile label="Sets to failure" value={r.failureSets.toLocaleString()} />
+            ) : (
+              <Tile label="Rest rows collapsed" value={r.restRowsCollapsed.toLocaleString()} />
+            )}
             <Tile label="Workouts" value={r.workoutCount.toLocaleString()} />
             <Tile label="Distinct exercises" value={r.exerciseNames.length.toLocaleString()} />
             <Tile
@@ -252,7 +353,7 @@ export function Import() {
               tone="danger"
               title={
                 r.unknownTokens.length +
-                ' row(s) had a set-order value we do not recognise. They were NOT imported.'
+                ' row(s) had a set-order or set-type value we do not recognise. They were NOT imported.'
               }
             >
               <div className="mt-2 overflow-x-auto rounded-md border border-danger-line">
@@ -306,6 +407,11 @@ export function Import() {
                 warn={r.zeroRepSets > 0}
               />
               <Row label="Rows with a distance value" value={r.distanceRows} />
+              <Row
+                label="Rows with no exercise or nothing logged (skipped)"
+                value={r.rowsSkipped}
+                warn={r.rowsSkipped > 0}
+              />
               <Row
                 label="Date parse failures"
                 value={r.dateParseFailures}
