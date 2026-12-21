@@ -32,7 +32,8 @@ configured.
 - Routines: build one, or save a past workout as one, and start a session from
   it. A routine holds the exercises and set layout, never the weights.
 - A rest timer that starts when a set is ticked (length set under Profile).
-- A bodyweight log, one entry per day. It travels with the hand-off, so
+- A bodyweight log, one entry per day, typed in or imported from Strong's
+  measurements export (its second CSV). It travels with the hand-off, so
   StrongInsight counts pull ups and dips at your real weight.
 - Works with no signal: the app opens from a copy on the device, a workout
   finished offline waits in an outbox and is sent when the connection returns.

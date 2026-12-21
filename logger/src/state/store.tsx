@@ -57,7 +57,8 @@ type Store = Snapshot & {
   deleteExercise: (name: string) => Promise<void>;
   saveRoutine: (routine: Routine) => Promise<void>;
   deleteRoutine: (id: string) => Promise<void>;
-  saveBodyweight: (entry: BodyweightEntry) => Promise<void>;
+  /** One weigh-in or a whole imported file; a later entry for the same day replaces the earlier one. */
+  saveBodyweight: (entries: BodyweightEntry | BodyweightEntry[]) => Promise<void>;
   deleteBodyweight: (date: string) => Promise<void>;
   reload: () => void;
 };
@@ -228,11 +229,15 @@ export function StoreProvider({ user, children }: { user: User; children: ReactN
     patch((s) => ({ routines: s.routines.filter((r) => r.id !== id) }));
   }, []);
 
-  const saveBodyweight = useCallback(async (entry: BodyweightEntry) => {
-    await backend.saveBodyweight([entry]);
-    patch((s) => ({
-      bodyweight: [...s.bodyweight.filter((e) => e.date !== entry.date), entry].sort((a, b) => a.date.localeCompare(b.date)),
-    }));
+  const saveBodyweight = useCallback(async (entries: BodyweightEntry | BodyweightEntry[]) => {
+    const list = Array.isArray(entries) ? entries : [entries];
+    if (list.length === 0) return;
+    await backend.saveBodyweight(list);
+    patch((s) => {
+      const byDate = new Map(s.bodyweight.map((e) => [e.date, e]));
+      for (const e of list) byDate.set(e.date, e);
+      return { bodyweight: [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)) };
+    });
   }, []);
 
   const deleteBodyweight = useCallback(async (date: string) => {

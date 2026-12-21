@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { backend } from '../backend';
 import type { GenericMapping, WeightUnit } from '../../../src/model/types';
 import { NeedsMappingError, type HeaderPeek } from '../../../src/ingest/parseGenericCsv';
 import { parseWorkoutCsv } from '../../../src/ingest/sources';
+import { parseBodyweightCsv } from '../../../src/ingest/parseBodyweightCsv';
 import { CsvDropzone } from '../../../src/ui/CsvDropzone';
 import { Button, Card, Field, Input, Notice, SegmentedControl, Select } from '../../../src/ui/primitives';
 import { toDateInput } from '../../../src/format';
@@ -162,7 +163,41 @@ function BodyweightCard() {
   const [date, setDate] = useState(() => toDateInput(new Date()));
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [imported, setImported] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const newestFirst = [...store.bodyweight].reverse();
+
+  /**
+   * Strong keeps weigh-ins in a separate "measurements" export. It is read by
+   * the same reader StrongInsight uses, range checks and all; unlike there,
+   * nothing is clipped to the training period, because the account keeps the
+   * whole log.
+   */
+  const importFile = async (file: File) => {
+    setBusy(true);
+    setError(null);
+    setImported(null);
+    try {
+      const { entries, report } = parseBodyweightCsv(await file.text(), { filename: file.name, unit });
+      if (entries.length === 0) {
+        throw new Error('No bodyweight readings were found in ' + file.name + '. It should be the measurements export, with a date and a weight per row.');
+      }
+      const known = new Set(store.bodyweight.map((x) => x.date));
+      await store.saveBodyweight(entries);
+      const fresh = entries.filter((x) => !known.has(x.date)).length;
+      const skipped = report.rowsRead - report.entriesKept;
+      setImported(
+        entries.length.toLocaleString('en-US') + ' weigh-ins from ' + file.name + ': ' + fresh.toLocaleString('en-US') + ' new, ' +
+          (entries.length - fresh).toLocaleString('en-US') + ' updated' +
+          (skipped > 0 ? '. ' + skipped.toLocaleString('en-US') + ' rows were left out (other measurements, a second reading on the same day, or values that are not a plausible bodyweight)' : '') + '.',
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -193,6 +228,33 @@ function BodyweightCard() {
           Add
         </Button>
       </form>
+      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md bg-sunken px-3 py-2">
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".csv,text/csv"
+          className="hidden"
+          aria-label="Weight CSV"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void importFile(file);
+            e.target.value = '';
+          }}
+        />
+        <Button disabled={busy} onClick={() => fileRef.current?.click()}>
+          {busy ? 'Importing...' : 'Import weight CSV'}
+        </Button>
+        <span className="min-w-0 flex-1 text-xs text-dim">
+          Strong&rsquo;s measurements export, the second file it offers. One reading per day is kept.
+        </span>
+      </div>
+      {imported && (
+        <div className="mt-3">
+          <Notice tone="good" title="Bodyweight imported">
+            {imported}
+          </Notice>
+        </div>
+      )}
       {error && (
         <div className="mt-3">
           <Notice tone="danger">{error}</Notice>
@@ -213,7 +275,11 @@ function BodyweightCard() {
           ))}
         </ul>
       )}
-      {newestFirst.length > 8 && <p className="mt-2 text-xs text-faint">{newestFirst.length - 8} older entries not shown.</p>}
+      {newestFirst.length > 8 && (
+        <p className="mt-2 text-xs text-faint">
+          {newestFirst.length.toLocaleString('en-US')} entries in all, back to {newestFirst[newestFirst.length - 1]?.date}. The latest eight are shown.
+        </p>
+      )}
     </Card>
   );
 }

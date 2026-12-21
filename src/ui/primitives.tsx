@@ -384,10 +384,31 @@ export function Select({
 }: React.SelectHTMLAttributes<HTMLSelectElement>) {
   // `color-scheme` on :root is what makes the native popup dark; without it the
   // option list renders light-on-dark and is unreadable.
+  //
+  // The browser's own arrow is drawn flush against the border and ignores
+  // padding, so it is switched off and a chevron is drawn with room to its
+  // right. `className` goes on the wrapper: a width given by the caller sizes
+  // the whole control, and the chevron stays inside it.
   return (
-    <select className={CONTROL_BASE + ' ' + className} {...rest}>
-      {children}
-    </select>
+    <span className={'relative block w-full ' + className}>
+      <select className={CONTROL_BASE + ' appearance-none pr-8'} {...rest}>
+        {children}
+      </select>
+      <svg
+        aria-hidden
+        viewBox="0 0 16 16"
+        width="14"
+        height="14"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-dim"
+      >
+        <path d="M4 6l4 4 4-4" />
+      </svg>
+    </span>
   );
 }
 
