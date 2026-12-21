@@ -30,7 +30,7 @@ configured.
   warm-up, drop, to failure); last session's numbers beside every set; notes.
   The session in progress is saved on the device at every keystroke.
 - Timed and distance exercises: a plank is logged in minutes and seconds, a run
-  in kilometres and time. The app guesses from the name and from how the lift
+  in kilometres (miles on an account set to lb) and time. The app guesses from the name and from how the lift
   was logged before; "Options" on the exercise changes it.
 - Supersets: link an exercise with the one after it. The rest timer waits for
   the last exercise of the round.

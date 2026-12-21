@@ -6,7 +6,7 @@ import { workoutsToCsv } from './export';
 import { exerciseSessions, modeFor, setsBefore } from './library';
 import { platesPerSide, warmupSets } from './plates';
 import { e1rm, liveRecords } from './records';
-import { parseDuration } from './units';
+import { distanceText, fromDistance, parseDuration, toDistance } from './units';
 
 const set = (weightKg: number | null, reps: number | null, extra: Partial<LoggedSet> = {}): LoggedSet => ({
   ...emptySet(), weightKg, reps, done: true, ...extra,
@@ -165,6 +165,15 @@ describe('supersets, modes and durations', () => {
     expect(setsBefore(history, 'Squat (Barbell)', '2026-01-03T10:00:00.000Z')).toEqual([]);
     expect(setsBefore(history, 'Squat (Barbell)', '2026-02-01T00:00:00.000Z')).toHaveLength(2);
     expect(exerciseSessions(history, 'Squat (Barbell)').map((s) => [s.workoutId, s.sets.length])).toEqual([['b', 2]]);
+  });
+
+  it('shows distance in miles beside pounds, and stores kilometres either way', () => {
+    expect(distanceText(5, 'kg')).toBe('5 km');
+    expect(distanceText(5, 'lb')).toBe('3.11 mi');
+    expect(fromDistance(3, 'kg')).toBe(3);
+    expect(fromDistance(3, 'lb')).toBeCloseTo(4.828, 3);
+    // What was typed is what is shown back.
+    for (const miles of [0.5, 1, 3.1, 13.11, 26.22]) expect(toDistance(fromDistance(miles, 'lb'), 'lb')).toBe(miles);
   });
 
   it('reads a duration typed as seconds or as a clock', () => {

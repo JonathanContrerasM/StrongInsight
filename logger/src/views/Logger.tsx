@@ -25,7 +25,7 @@ import { newId } from '../lib/ids';
 import { modeFor, previousSets, setsBefore } from '../lib/library';
 import { BAR, platesPerSide, warmupSets } from '../lib/plates';
 import { RECORD_LABEL, liveRecords } from '../lib/records';
-import { clock, fromUnit, parseDuration, parseNumber, toUnit, weightText } from '../lib/units';
+import { clock, distanceText, distanceUnit, fromDistance, fromUnit, parseDuration, parseNumber, toDistance, toUnit, weightText } from '../lib/units';
 import { useStore } from '../state/store';
 import { ExercisePicker } from './ExercisePicker';
 import { RestTimer } from './RestTimer';
@@ -97,7 +97,7 @@ function ValueCell({
 
 function previousText(p: LoggedSet | undefined, unit: WeightUnit, mode: ExerciseMode): string {
   if (!p) return '-';
-  if (mode === 'distance') return (p.distanceKm ?? '-') + ' km' + (p.seconds !== null ? ' · ' + clock(p.seconds) : '');
+  if (mode === 'distance') return (p.distanceKm != null ? distanceText(p.distanceKm, unit) : '-') + (p.seconds !== null ? ' · ' + clock(p.seconds) : '');
   if (mode === 'time') return (p.weightKg === null ? '' : weightText(p.weightKg, unit) + ' × ') + (p.seconds !== null ? clock(p.seconds) : '-');
   return (p.weightKg === null ? '' : weightText(p.weightKg, unit) + ' × ') + (p.reps ?? '-');
 }
@@ -450,7 +450,7 @@ export function Logger({ onFinished }: { onFinished: (id: string) => void }) {
               <div className={GRID + ' hud-label pb-1 text-center'}>
                 <span>Set</span>
                 <span className="text-left">Previous</span>
-                <span>{mode === 'distance' ? 'km' : unit}</span>
+                <span>{mode === 'distance' ? distanceUnit(unit) : unit}</span>
                 <span>{mode === 'reps' ? 'Reps' : 'Time'}</span>
                 <span>RPE</span>
                 <span aria-hidden>✓</span>
@@ -484,9 +484,9 @@ export function Logger({ onFinished }: { onFinished: (id: string) => void }) {
                       {mode === 'distance' ? (
                         <ValueCell
                           label="Distance"
-                          value={s.distanceKm ?? null}
-                          placeholder={prev?.distanceKm != null ? String(prev.distanceKm) : ''}
-                          onChange={(v) => change((a) => updateSet(a, i, j, { distanceKm: v }))}
+                          value={s.distanceKm == null ? null : toDistance(s.distanceKm, unit)}
+                          placeholder={prev?.distanceKm != null ? String(toDistance(prev.distanceKm, unit)) : ''}
+                          onChange={(v) => change((a) => updateSet(a, i, j, { distanceKm: v === null ? null : fromDistance(v, unit) }))}
                         />
                       ) : (
                         <ValueCell

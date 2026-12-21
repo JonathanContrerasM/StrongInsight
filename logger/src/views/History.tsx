@@ -4,7 +4,7 @@ import { formatDuration } from '../../../src/format';
 import { durationSec, supersetGroups, volumeKg, type SetType, type WorkoutDoc } from '../model';
 import { reopen, routineFromWorkout } from '../lib/active';
 import { newId } from '../lib/ids';
-import { clock, toUnit, weightText } from '../lib/units';
+import { clock, toUnit, weightText, distanceText } from '../lib/units';
 import { useStore } from '../state/store';
 
 const TYPE_LABEL: Record<SetType, string> = { normal: '', warmup: 'warm-up', drop: 'drop', failure: 'failure' };
@@ -140,7 +140,7 @@ export function WorkoutDetail({ id, onBack, onEdit }: { id: string; onBack: () =
                 <span className="w-5 text-right text-faint">{j + 1}</span>
                 <span className="text-ink">
                   {(s.distanceKm ?? null) !== null
-                    ? s.distanceKm + ' km' + (s.seconds !== null ? ' in ' + clock(s.seconds) : '')
+                    ? distanceText(s.distanceKm as number, unit) + (s.seconds !== null ? ' in ' + clock(s.seconds) : '')
                     : (s.weightKg === null ? '' : weightText(s.weightKg, unit) + ' ' + unit + ' × ') +
                       (s.reps === null && s.seconds !== null ? clock(s.seconds) : (s.reps ?? '-'))}
                 </span>

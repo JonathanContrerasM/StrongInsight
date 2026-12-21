@@ -40,3 +40,19 @@ export function parseDuration(text: string): number | null {
   if (parts.length > 3 || parts.some((p) => !/^\d+$/.test(p))) return null;
   return parts.reduce((total, p) => total * 60 + Number(p), 0);
 }
+
+/**
+ * Distances are stored in kilometres and shown in the unit that goes with the
+ * account's weight unit: kilometres beside kilos, miles beside pounds.
+ */
+const KM_PER_MILE = 1.609344;
+export type DistanceUnit = 'km' | 'mi';
+export const distanceUnit = (unit: 'kg' | 'lb'): DistanceUnit => (unit === 'lb' ? 'mi' : 'km');
+/** Kilometres in the display unit, to two decimals. */
+export function toDistance(km: number, unit: 'kg' | 'lb'): number {
+  return Math.round((unit === 'lb' ? km / KM_PER_MILE : km) * 100) / 100;
+}
+export function fromDistance(value: number, unit: 'kg' | 'lb'): number {
+  return unit === 'lb' ? Math.round(value * KM_PER_MILE * 10000) / 10000 : value;
+}
+export const distanceText = (km: number, unit: 'kg' | 'lb'): string => toDistance(km, unit) + ' ' + distanceUnit(unit);

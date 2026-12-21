@@ -4,7 +4,7 @@ import { Sparkline } from '../../../src/viz/Insights';
 import type { LoggedSet } from '../model';
 import { exerciseSessions } from '../lib/library';
 import { e1rm } from '../lib/records';
-import { clock, toUnit, weightText } from '../lib/units';
+import { clock, distanceText, toUnit, weightText } from '../lib/units';
 import { useStore } from '../state/store';
 
 /**
@@ -65,7 +65,7 @@ export function ExerciseDetail({
 
   const setText = (s: LoggedSet) =>
     mode === 'distance'
-      ? (s.distanceKm ?? '-') + ' km' + (s.seconds !== null ? ' in ' + clock(s.seconds) : '')
+      ? (s.distanceKm != null ? distanceText(s.distanceKm, unit) : '-') + (s.seconds !== null ? ' in ' + clock(s.seconds) : '')
       : mode === 'time'
         ? (s.weightKg === null ? '' : weightText(s.weightKg, unit) + ' ' + unit + ' × ') + (s.seconds !== null ? clock(s.seconds) : '-')
         : (s.weightKg === null ? '' : weightText(s.weightKg, unit) + ' × ') + (s.reps ?? '-');
@@ -90,7 +90,7 @@ export function ExerciseDetail({
         {mode === 'reps' && bestEst !== null && <Tile label="Best est. 1RM" value={String(Math.round(toUnit(bestEst, unit) * 10) / 10) + ' ' + unit} />}
         {mode === 'reps' && mostReps > 0 && <Tile label="Most reps" value={String(mostReps)} />}
         {mode === 'time' && longest > 0 && <Tile label="Longest" value={clock(longest)} />}
-        {mode === 'distance' && farthest > 0 && <Tile label="Farthest" value={farthest + ' km'} />}
+        {mode === 'distance' && farthest > 0 && <Tile label="Farthest" value={distanceText(farthest, unit)} />}
       </div>
 
       {trend.length >= 2 && (
