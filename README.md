@@ -151,9 +151,17 @@ import from `src/meta/**` or `src/store/**`, or every keystroke in the tagging t
 6,517 rows. And **`derive/` is pure**: every function is a plain `(sets, metaIndex) => T` with no
 React and no IO, which is what makes all of it trivially testable.
 
-**580 tests across 38 files** on a fresh clone. The suites measured from the personal export skip automatically when
+**More than 600 tests** on a fresh clone, plus StrongLog's own suite. The suites measured from the personal export skip automatically when
 it is absent, so a fresh clone is green. CI runs `typecheck`, `test` and `build` on every push and
 pull request, on a clean checkout — a green badge means a fresh clone is green too.
+
+## StrongLog: the logging companion
+
+[`logger/`](logger/) holds **StrongLog**, a separate app for logging workouts, with accounts and
+a database (Supabase). It shares this app's design by importing its stylesheet and components,
+and nothing else: StrongInsight itself still has no backend and makes no network calls. One
+button in StrongLog opens StrongInsight in a new tab with the whole history loaded, passed
+between the two tabs inside the browser. → [logger/README.md](logger/README.md)
 
 ## Documentation
 

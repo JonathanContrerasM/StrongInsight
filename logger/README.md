@@ -1,0 +1,143 @@
+# StrongLog
+
+The logging half: sign in, log workouts, keep them in your account. It lives in
+this repository so it can share StrongInsight's design and CSV readers, but it
+is a separate app with a separate build and deployment.
+
+**StrongInsight's promise is unchanged.** Nothing under the repository's `src/`
+makes a network call, and `src/network.test.ts` still enforces that. Everything
+that talks to a server is in `logger/`.
+
+```bash
+npm install              # at the repository root: one install for both apps
+npm run dev -w logger    # http://localhost:5174
+npm test -w logger
+npm run build -w logger
+```
+
+Open `http://localhost:5174/?local` to run against an in-browser stand-in with
+no account and no network. That is also what you get when no Supabase project is
+configured.
+
+## What it does today
+
+- Email and password accounts, with a profile (display name, kg or lb), a
+  "forgot password" link, and a password change under Profile.
+- Import a Strong or Hevy export, or any one-row-per-set CSV through the column
+  mapper. Importing the same file twice overwrites; it never doubles.
+- Log a workout: exercises from your own history, your custom ones, or a
+  built-in catalogue of 776; sets with weight, reps, RPE and a type (normal,
+  warm-up, drop, to failure); last session's numbers beside every set; notes.
+  The session in progress is saved on the device at every keystroke.
+- Timed and distance exercises: a plank is logged in minutes and seconds, a run
+  in kilometres (miles on an account set to lb) and time. The app guesses from the name and from how the lift
+  was logged before; "Options" on the exercise changes it.
+- Supersets: link an exercise with the one after it. The rest timer waits for
+  the last exercise of the round.
+- Records called as they happen: a heavier load, a better estimated 1RM, or
+  more reps at a load done before, by the same rules StrongInsight uses.
+- A plate calculator for barbell lifts and a warm-up ramp (bar, 40%, 60%, 80%)
+  added ahead of the working sets in one tap.
+- History, with edit (including the date and time) and delete.
+- A page per exercise: bests, a trend line and every session it appears in.
+- Routines: build one, or save a past workout as one, and start a session from
+  it. A routine holds the exercises, set layout (with set types and supersets)
+  and an optional folder, never the weights.
+- A rest timer that starts when a set is ticked (length set under Profile).
+- A bodyweight log, one entry per day, typed in or imported from Strong's
+  measurements export (its second CSV). It travels with the hand-off, so
+  StrongInsight counts pull ups and dips at your real weight.
+- Works with no signal: the app opens from a copy on the device, a workout
+  finished offline waits in an outbox and is sent when the connection returns.
+- Installable: "Add to Home Screen" gives it an icon and a full-screen window.
+- One tap to StrongInsight: "Open in StrongInsight" opens it in a new tab with the
+  whole history loaded. The same data can be downloaded as a CSV.
+- Your data is yours: "Download all my data" gives one JSON file with
+  everything in the account, and "Delete account" removes the account and all
+  of it, after you type your email address to confirm.
+- A privacy page (`#privacy`) that states what is stored and where. It is
+  written from what the code does; keep it true when the code changes.
+
+## Setting up the backend
+
+1. Create a Supabase project and run [`supabase/schema.sql`](supabase/schema.sql)
+   in its SQL editor. It is safe to run again, and has to be run again whenever
+   it changes (it creates what is missing and leaves existing rows alone).
+2. Copy `.env.example` to `.env.local` and fill in the project URL and the
+   publishable key. Both are public by design; row-level security protects the
+   rows.
+3. In Supabase, under Authentication, URL Configuration, set the Site URL to
+   where StrongLog is served and add the same address (and
+   `http://localhost:5174`) to the redirect URLs. The email-confirmation and
+   password-reset links return there.
+4. Optional: set `VITE_OPERATOR_NAME` and `VITE_OPERATOR_CONTACT` so the
+   privacy page says who runs the site and how to reach them.
+
+Deleting an account calls `delete_account()`, a database function defined in
+the schema. If "Delete account" answers that the function cannot be found, the
+schema has not been run since that function was added.
+
+Deploying: a static Vite build. Set the project's root directory to `logger`,
+keep "include files outside the root directory" on (the build imports
+`../src`), and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY`.
+
+## Offline, and what it does not cover
+
+Three pieces, each small:
+
+- `public/sw.js` caches this site's own page and hashed assets, so the app
+  starts with no network. It never touches a request to another origin.
+- The store keeps a copy of the last loaded state in IndexedDB and opens from it
+  when the server cannot be reached.
+- A finished workout that cannot be sent is written to an outbox in
+  `localStorage` in the same tick as "Finish", and sent on the next `online`
+  event, every 30 seconds while waiting, and at the next start.
+
+That outbox is the only write that succeeds offline. Importing, deleting,
+editing the profile, routines and bodyweight entries all report the failure
+instead: showing them as saved when they were not would be worse than an error.
+
+The rest timer can only signal while the page is on screen. A web page cannot
+alert through a locked phone; that is the one thing a native app would do
+better.
+
+## The hand-off to StrongInsight
+
+StrongLog opens StrongInsight at `#receive` in a new tab. StrongInsight announces
+it is ready, StrongLog answers with the history as a CSV, and StrongInsight
+imports it as if the file had been dropped on the page. The data goes from one
+tab to the other with `postMessage`; no server is involved and StrongInsight
+still makes no network call. The message shapes live in
+`../src/handoff/protocol.ts`, which both apps import.
+
+Two settings connect a deployment, one on each side:
+
+| App | Setting | Value |
+|---|---|---|
+| StrongLog | `VITE_INSIGHT_URL` | Address of StrongInsight's `app.html` |
+| StrongInsight | `VITE_HANDOFF_ORIGINS` | Origin StrongLog is served from (comma-separated for several) |
+
+StrongInsight ignores a hand-off unless it comes from the window that opened it
+and from an origin on that list. With neither set, the local dev servers
+(`localhost:5173` and `localhost:5174`) find each other. If StrongInsight already
+holds a history, it asks before replacing it.
+
+## How it is put together
+
+```
+src/
+  model.ts      WorkoutDoc: one workout is one document, weights in kg
+  backend/      the Backend interface; Supabase over plain fetch; a local stand-in
+  lib/          pure rules: the workout in progress, import conversion, the library
+  state/        one provider holding the signed-in user's data
+  views/        Auth, Logger, RestTimer, Routines, ExercisePicker, History, Exercises, Profile
+  data/         catalogue.json, built by scripts/build-catalogue.mjs
+```
+
+There is no Supabase SDK: `backend/supabase.ts` speaks to the two HTTP APIs
+directly and handles token refresh itself. The app has the same five runtime
+dependencies as StrongInsight.
+
+The exercise catalogue is derived from
+[free-exercise-db](https://github.com/yuhonas/free-exercise-db), released into
+the public domain under The Unlicense.

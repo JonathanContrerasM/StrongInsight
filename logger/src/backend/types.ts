@@ -1,0 +1,65 @@
+import type { BodyweightEntry, CustomExercise, Profile, Routine, User, WorkoutDoc } from '../model';
+
+/**
+ * Everything StrongLog asks of a server, and nothing else.
+ *
+ * Two implementations: Supabase over plain `fetch`, and an in-browser stand-in
+ * used in development and tests. The views only ever see this interface, so
+ * moving to a different backend later is one new file.
+ */
+export interface Backend {
+  readonly mode: 'supabase' | 'local';
+
+  /** The signed-in user, read synchronously from the stored session. */
+  currentUser(): User | null;
+  onAuthChange(listener: (user: User | null) => void): () => void;
+  /** `needsConfirmation` is true when the account exists but the email link has not been clicked. */
+  signUp(email: string, password: string): Promise<{ needsConfirmation: boolean }>;
+  signIn(email: string, password: string): Promise<void>;
+  signOut(): Promise<void>;
+  /**
+   * Adopt a session delivered in the URL fragment by an email link. 'recovery'
+   * means it was a password-reset link: the user is signed in and must now
+   * choose a new password.
+   */
+  completeRedirect?(hash: string): Promise<'none' | 'signed-in' | 'recovery'>;
+  /** Email a password-reset link. Resolves the same way whether or not the address has an account. */
+  requestPasswordReset(email: string): Promise<void>;
+  updatePassword(password: string): Promise<void>;
+  /** Delete the account and everything stored under it. Irreversible. */
+  deleteAccount(): Promise<void>;
+
+  getProfile(): Promise<Profile>;
+  saveProfile(profile: Profile): Promise<void>;
+
+  /** Oldest first. */
+  listWorkouts(): Promise<WorkoutDoc[]>;
+  /** Insert or overwrite by id. */
+  saveWorkouts(workouts: WorkoutDoc[]): Promise<void>;
+  deleteWorkout(id: string): Promise<void>;
+
+  listExercises(): Promise<CustomExercise[]>;
+  saveExercises(exercises: CustomExercise[]): Promise<void>;
+  deleteExercise(name: string): Promise<void>;
+
+  listRoutines(): Promise<Routine[]>;
+  saveRoutine(routine: Routine): Promise<void>;
+  deleteRoutine(id: string): Promise<void>;
+
+  /** Oldest first. */
+  listBodyweight(): Promise<BodyweightEntry[]>;
+  /** Insert or overwrite by date. */
+  saveBodyweight(entries: BodyweightEntry[]): Promise<void>;
+  deleteBodyweight(date: string): Promise<void>;
+}
+
+/** A failure worth showing the user as-is. */
+export class BackendError extends Error {
+  constructor(
+    message: string,
+    readonly status = 0,
+  ) {
+    super(message);
+    this.name = 'BackendError';
+  }
+}
