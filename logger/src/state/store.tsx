@@ -60,6 +60,11 @@ type Store = Snapshot & {
   /** One weigh-in or a whole imported file; a later entry for the same day replaces the earlier one. */
   saveBodyweight: (entries: BodyweightEntry | BodyweightEntry[]) => Promise<void>;
   deleteBodyweight: (date: string) => Promise<void>;
+  /**
+   * Everything in the account, gone; the account stays. The device's copies go
+   * with it: the outbox, the workout in progress and the offline snapshot.
+   */
+  deleteAllData: () => Promise<void>;
   reload: () => void;
 };
 
@@ -245,6 +250,16 @@ export function StoreProvider({ user, children }: { user: User; children: ReactN
     patch((s) => ({ bodyweight: s.bodyweight.filter((e) => e.date !== date) }));
   }, []);
 
+  const deleteAllData = useCallback(async () => {
+    await backend.deleteAllData();
+    // Only after the server agreed: a failure leaves the screen showing what is still there.
+    writeOutbox(user.id, []);
+    setPending(0);
+    setOffline(false);
+    setActive(null);
+    setSnap(EMPTY);
+  }, [user.id, setActive]);
+
   const library = useMemo(() => buildLibrary(snap.workouts, snap.custom), [snap.workouts, snap.custom]);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
 
@@ -267,6 +282,7 @@ export function StoreProvider({ user, children }: { user: User; children: ReactN
     deleteRoutine,
     saveBodyweight,
     deleteBodyweight,
+    deleteAllData,
     reload,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

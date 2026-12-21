@@ -28,6 +28,12 @@ export interface Backend {
   updatePassword(password: string): Promise<void>;
   /** Delete the account and everything stored under it. Irreversible. */
   deleteAccount(): Promise<void>;
+  /**
+   * Delete everything stored under the account -- workouts, routines, custom
+   * exercises, weigh-ins and the profile -- and keep the account itself, still
+   * signed in. Irreversible.
+   */
+  deleteAllData(): Promise<void>;
 
   getProfile(): Promise<Profile>;
   saveProfile(profile: Profile): Promise<void>;

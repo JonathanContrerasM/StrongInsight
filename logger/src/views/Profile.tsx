@@ -11,10 +11,10 @@ import { clock, fromUnit, parseNumber, weightText } from '../lib/units';
 import { ColumnMapper } from '../../../src/views/ColumnMapper';
 import { workoutsFromParse } from '../lib/convert';
 import { workoutsToCsv } from '../lib/export';
-import { clearDeviceCopy } from '../lib/offline';
 import { INSIGHT_URL, sendToInsight, type HandoffResult } from '../lib/handoff';
 import { downloadText } from '../../../src/ui/download';
 import { useStore } from '../state/store';
+import { DangerZone } from './DangerZone';
 
 type Pending = { text: string; filename: string; peek: HeaderPeek };
 type Outcome = { filename: string; workouts: number; sets: number; replaced: number; from: Date | null; to: Date | null };
@@ -156,14 +156,12 @@ export function AnalyseCard() {
 
 /**
  * Everything about the account itself: a full copy of the data, the password,
- * signing out, and deleting the lot. Deletion asks for the email address to be
- * typed, because it cannot be undone and a mis-tap must not be enough.
+ * signing out, and -- folded away in the danger zone -- deleting the data or
+ * the account.
  */
 function AccountCard({ onPrivacy }: { onPrivacy: () => void }) {
   const store = useStore();
   const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ tone: 'good' | 'danger'; text: string } | null>(null);
 
@@ -193,20 +191,6 @@ function AccountCard({ onPrivacy }: { onPrivacy: () => void }) {
     } catch (err) {
       setNote({ tone: 'danger', text: err instanceof Error ? err.message : String(err) });
     } finally {
-      setBusy(false);
-    }
-  };
-
-  const remove = async () => {
-    setBusy(true);
-    setNote(null);
-    try {
-      const id = store.user.id;
-      await backend.deleteAccount();
-      await clearDeviceCopy(id);
-      // Nothing left to show: the sign-out the backend triggers takes over the screen.
-    } catch (err) {
-      setNote({ tone: 'danger', text: 'The account was not deleted: ' + (err instanceof Error ? err.message : String(err)) });
       setBusy(false);
     }
   };
@@ -246,42 +230,7 @@ function AccountCard({ onPrivacy }: { onPrivacy: () => void }) {
 
         {note && <Notice tone={note.tone}>{note.text}</Notice>}
 
-        <div className="border-t border-line pt-4">
-          {!deleting ? (
-            <Button variant="danger" onClick={() => setDeleting(true)}>
-              Delete account
-            </Button>
-          ) : (
-            <div className="space-y-3">
-              <Notice tone="danger" title="This cannot be undone">
-                Your account and everything in it will be removed: {store.workouts.length.toLocaleString('en-US')} workouts,{' '}
-                {store.routines.length} {store.routines.length === 1 ? 'routine' : 'routines'} and {store.bodyweight.length}{' '}
-                {store.bodyweight.length === 1 ? 'weigh-in' : 'weigh-ins'}. Download your data first if you want to keep
-                it. To confirm, type your email address, {store.user.email}, below.
-              </Notice>
-              <Field label="Your email address">
-                <Input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />
-              </Field>
-              <div className="flex gap-2">
-                <Button
-                  variant="danger"
-                  disabled={busy || confirm.trim().toLowerCase() !== store.user.email.toLowerCase()}
-                  onClick={() => void remove()}
-                >
-                  {busy ? 'Deleting...' : 'Delete everything'}
-                </Button>
-                <Button
-                  onClick={() => {
-                    setDeleting(false);
-                    setConfirm('');
-                  }}
-                >
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          )}
-        </div>
+        <DangerZone onDownload={exportAll} />
       </div>
     </Card>
   );

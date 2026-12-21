@@ -230,6 +230,23 @@ export class SupabaseBackend implements Backend {
     this.setSession(null);
   }
 
+  /**
+   * Every row the user owns, table by table. Row-level security already limits
+   * a delete to the caller's rows; the explicit filter is there because
+   * Supabase refuses a DELETE without one, and so the request says what it does.
+   * Not one transaction: if a request fails part-way, running it again finishes
+   * the job, since deleting what is already gone is not an error.
+   */
+  async deleteAllData(): Promise<void> {
+    const id = this.session?.user.id;
+    if (!id) throw new BackendError('You are signed out.', 401);
+    const me = encodeURIComponent(id);
+    for (const table of ['workouts', 'routines', 'exercises', 'bodyweight']) {
+      await this.rest('DELETE', table + '?user_id=eq.' + me);
+    }
+    await this.rest('DELETE', 'profiles?id=eq.' + me);
+  }
+
   private async freshToken(): Promise<string> {
     if (!this.session) throw new BackendError('You are signed out.', 401);
     if (this.session.expiresAt - this.now() > REFRESH_MARGIN_MS) return this.session.accessToken;

@@ -44,6 +44,10 @@ vi.mock('../backend', () => {
       },
       saveProfile: async () => guard(),
       deleteWorkout: async () => guard(),
+      deleteAllData: async () => {
+        guard();
+        server.workouts = [];
+      },
     },
   };
 });
@@ -171,5 +175,28 @@ describe('the store with no signal', () => {
     expect(store.status).toBe('error');
     expect(store.error).toContain('Failed to fetch');
     expect(new BackendError('x', 500)).toBeInstanceOf(Error);
+  });
+
+  it('deletes all data: empties the screen, the outbox and the workout in progress, but only once the server agreed', async () => {
+    await mount();
+    server.online = false;
+    await act(async () => store.saveWorkouts([doc('gym', '2026-01-05T18:00:00.000Z')]));
+    act(() => store.setActive({ id: 'a', title: 'Now', startedAt: '2026-01-06T10:00:00.000Z', notes: '', exercises: [], editing: null }));
+
+    // Offline: refused, and nothing on the device is touched.
+    await expect(store.deleteAllData()).rejects.toThrow('Failed to fetch');
+    expect(store.workouts.map((w) => w.id)).toEqual(['old', 'gym']);
+    expect(readOutbox('u1')).toHaveLength(1);
+    expect(store.active).not.toBeNull();
+
+    server.online = true;
+    await act(async () => store.deleteAllData());
+    expect(server.workouts).toEqual([]);
+    expect(store.workouts).toEqual([]);
+    expect(store.pending).toBe(0);
+    expect(readOutbox('u1')).toEqual([]);
+    expect(store.active).toBeNull();
+    expect(localStorage.getItem('stronglog:active:u1')).toBeNull();
+    expect(store.profile).toEqual(DEFAULT_PROFILE);
   });
 });
