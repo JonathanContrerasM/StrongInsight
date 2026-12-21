@@ -113,15 +113,19 @@ tab to the other with `postMessage`; no server is involved and StrongInsight
 still makes no network call. The message shapes live in
 `../src/handoff/protocol.ts`, which both apps import.
 
-Two settings connect a deployment, one on each side:
+The two public deployments know each other's address out of the box
+(`DEPLOYED_INSIGHT_URL` and `DEPLOYED_LOG_ORIGIN` in `../src/handoff/protocol.ts`):
+StrongLog at `https://strong-logger.vercel.app` opens StrongInsight at
+`https://strong-insight.vercel.app`. Another deployment uses one setting on each
+side:
 
 | App | Setting | Value |
 |---|---|---|
-| StrongLog | `VITE_INSIGHT_URL` | Address of StrongInsight's `app.html` |
-| StrongInsight | `VITE_HANDOFF_ORIGINS` | Origin StrongLog is served from (comma-separated for several) |
+| StrongLog | `VITE_INSIGHT_URL` | Address of StrongInsight's `app.html` (replaces the deployed one) |
+| StrongInsight | `VITE_HANDOFF_ORIGINS` | Origin StrongLog is served from, comma-separated for several (added to the deployed one) |
 
 StrongInsight ignores a hand-off unless it comes from the window that opened it
-and from an origin on that list. With neither set, the local dev servers
+and from an origin on that list. In development the local servers
 (`localhost:5173` and `localhost:5174`) find each other. If StrongInsight already
 holds a history, it asks before replacing it.
 

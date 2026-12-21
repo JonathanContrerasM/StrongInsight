@@ -31,16 +31,25 @@ export type ResultMessage = { type: 'stronginsight:imported'; ok: boolean; worko
 
 export const READY: ReadyMessage = { type: 'stronginsight:ready', version: PROTOCOL_VERSION };
 
-/** Development addresses StrongLog is served from. A deployment adds its own through the build setting. */
+/**
+ * The two public deployments, so they find each other with no build settings.
+ * A build setting on either side adds to (StrongInsight) or replaces
+ * (StrongLog) these; in development the local servers are used instead.
+ */
+export const DEPLOYED_INSIGHT_URL = 'https://strong-insight.vercel.app/app.html';
+export const DEPLOYED_LOG_ORIGIN = 'https://strong-logger.vercel.app';
+
+/** Development addresses StrongLog is served from. */
 const DEV_ORIGINS = ['http://localhost:5174', 'http://127.0.0.1:5174'];
 
 /**
- * The origins allowed to hand data in: a comma-separated build setting, plus
- * the local development addresses when `dev` is true. Anything that is not a
- * bare http(s) origin is dropped rather than guessed at.
+ * The origins allowed to hand data in: the deployed StrongLog, a
+ * comma-separated build setting, and the local development addresses when
+ * `dev` is true. Anything that is not a bare http(s) origin is dropped rather
+ * than guessed at.
  */
 export function allowedOrigins(setting: string | undefined, dev: boolean): string[] {
-  const out = new Set<string>(dev ? DEV_ORIGINS : []);
+  const out = new Set<string>([DEPLOYED_LOG_ORIGIN, ...(dev ? DEV_ORIGINS : [])]);
   for (const raw of (setting ?? '').split(',')) {
     const value = raw.trim();
     if (!value) continue;
