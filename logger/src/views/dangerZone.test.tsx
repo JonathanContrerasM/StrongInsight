@@ -10,7 +10,7 @@ import { createRoot, type Root } from 'react-dom/client';
  * button stays disabled until the exact phrase is typed.
  */
 
-const calls = vi.hoisted(() => ({ data: 0, account: 0, fail: false }));
+const calls = vi.hoisted(() => ({ data: 0, account: 0, bodyweight: 0, fail: false }));
 
 vi.mock('../backend', () => ({
   backend: {
@@ -27,8 +27,11 @@ vi.mock('../state/store', () => ({
     workouts: [{}, {}, {}],
     routines: [{}],
     custom: [],
-    bodyweight: [{}, {}],
+    bodyweight: [{ date: '2026-01-02', kg: 80 }, { date: '2026-03-04', kg: 81 }],
     active: null,
+    deleteAllBodyweight: async () => {
+      calls.bodyweight++;
+    },
     deleteAllData: async () => {
       calls.data++;
       if (calls.fail) throw new Error('Request failed (500)');
@@ -36,7 +39,7 @@ vi.mock('../state/store', () => ({
   }),
 }));
 
-import { DATA_PHRASE, DangerZone, matchesPhrase } from './DangerZone';
+import { BODYWEIGHT_PHRASE, DATA_PHRASE, DangerZone, matchesPhrase } from './DangerZone';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -47,6 +50,7 @@ const download = vi.fn();
 beforeEach(() => {
   calls.data = 0;
   calls.account = 0;
+  calls.bodyweight = 0;
   calls.fail = false;
   download.mockClear();
   container = document.createElement('div');
@@ -105,6 +109,22 @@ describe('the danger zone', () => {
     expect(calls.data).toBe(1);
     expect(dialog()).toBeNull();
     expect(container.textContent).toContain('All your data was deleted');
+  });
+
+  it('deletes only the weigh-ins behind their own phrase, leaving the rest alone', async () => {
+    click(button('Danger zone'));
+    click(button('Delete all weigh-ins...'));
+    expect(dialog()?.textContent).toContain('2 weigh-ins, from 2026-01-02 to 2026-03-04');
+    const confirm = () => button('Delete all weigh-ins');
+    type(DATA_PHRASE);
+    expect(confirm()?.disabled).toBe(true);
+    type(BODYWEIGHT_PHRASE);
+    expect(confirm()?.disabled).toBe(false);
+    click(confirm());
+    await flush();
+    expect(calls.bodyweight).toBe(1);
+    expect(calls.data).toBe(0);
+    expect(container.textContent).toContain('All your weigh-ins were deleted');
   });
 
   it('keeps the dialog open with the reason when the deletion fails', async () => {

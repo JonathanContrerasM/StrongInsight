@@ -81,6 +81,9 @@ export function Privacy({ onBack }: { onBack: () => void }) {
               <li>Download everything as a file: Profile, &ldquo;Download all my data&rdquo;.</li>
               <li>Correct anything: every workout, routine and entry can be edited or deleted.</li>
               <li>
+                Delete all your weigh-ins: Profile, &ldquo;Danger zone&rdquo;, &ldquo;Delete all weigh-ins&rdquo;.
+              </li>
+              <li>
                 Delete all your data and keep the account: Profile, &ldquo;Danger zone&rdquo;, &ldquo;Delete all my
                 data&rdquo;. This removes every workout, routine, custom exercise, weigh-in and your settings from
                 the database straight away, and the copies kept on this device.

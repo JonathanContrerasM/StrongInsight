@@ -55,7 +55,8 @@ configured.
 - Your data is yours: "Download all my data" gives one JSON file with
   everything in the account. Under Profile, a folded "Danger zone" holds the two
   irreversible actions, each behind a confirmation dialog that has to be typed
-  into: "Delete all my data" empties the account and keeps it (type "delete my
+  into: "Delete all weigh-ins" empties only the bodyweight log (type "delete
+  weigh-ins"), "Delete all my data" empties the account and keeps it (type "delete my
   data"), and "Delete account" removes the account and all of it (type your
   email address).
 - A privacy page (`#privacy`) that states what is stored and where. It is
@@ -75,6 +76,9 @@ configured.
    password-reset links return there.
 4. Optional: set `VITE_OPERATOR_NAME` and `VITE_OPERATOR_CONTACT` so the
    privacy page says who runs the site and how to reach them.
+
+If creating a routine answers "Folders need the latest database schema", the
+schema has not been run since folders were added: run it again.
 
 Deleting an account calls `delete_account()`, a database function defined in
 the schema. If "Delete account" answers that the function cannot be found, the

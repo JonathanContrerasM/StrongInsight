@@ -414,4 +414,10 @@ export class SupabaseBackend implements Backend {
   async deleteBodyweight(date: string): Promise<void> {
     await this.rest('DELETE', 'bodyweight?date=eq.' + encodeURIComponent(date));
   }
+
+  async deleteAllBodyweight(): Promise<void> {
+    const id = this.session?.user.id;
+    if (!id) throw new BackendError('You are signed out.', 401);
+    await this.rest('DELETE', 'bodyweight?user_id=eq.' + encodeURIComponent(id));
+  }
 }

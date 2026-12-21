@@ -112,3 +112,8 @@ grant select, insert, update, delete
 revoke all
   on public.profiles, public.workouts, public.exercises, public.routines, public.bodyweight
   from anon;
+
+-- Tell the API (PostgREST) to re-read the tables now, so a column added above
+-- -- routines.folder, say -- is usable straight away rather than after its
+-- schema cache next refreshes.
+notify pgrst, 'reload schema';

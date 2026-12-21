@@ -10,12 +10,15 @@ import { Button, Field, Input, SectionLabel } from '../../../src/ui/primitives';
  *
  *  1. the section is folded away, and opens folded on every visit;
  *  2. each action opens a dialog that says exactly what will go;
- *  3. its button stays disabled until a phrase is typed -- "delete my data"
- *     for the data, the account's email address for the account.
+ *  3. its button stays disabled until a phrase is typed -- "delete weigh-ins"
+ *     for the bodyweight log, "delete my data" for the data, the account's
+ *     email address for the account.
  */
 
 /** What deleting the data keeps: the account, and the way in. */
 export const DATA_PHRASE = 'delete my data';
+/** The bodyweight log alone, typically after importing the wrong file. */
+export const BODYWEIGHT_PHRASE = 'delete weigh-ins';
 
 export function matchesPhrase(typed: string, phrase: string): boolean {
   return typed.trim().toLowerCase() === phrase.trim().toLowerCase();
@@ -156,13 +159,19 @@ export function ConfirmDialog({
   );
 }
 
-type Open = 'data' | 'account' | null;
+type Open = 'bodyweight' | 'data' | 'account' | null;
+type Done = 'bodyweight' | 'data' | null;
+
+const DONE_TEXT: Record<Exclude<Done, null>, string> = {
+  bodyweight: 'All your weigh-ins were deleted. Workouts and everything else are untouched.',
+  data: 'All your data was deleted. Your account is still here.',
+};
 
 export function DangerZone({ onDownload }: { onDownload: () => void }) {
   const store = useStore();
   const [expanded, setExpanded] = useState(false);
   const [open, setOpen] = useState<Open>(null);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<Done>(null);
   const regionId = useId();
 
   const counts = (
@@ -193,7 +202,17 @@ export function DangerZone({ onDownload }: { onDownload: () => void }) {
       );
     }
     setOpen(null);
-    setDone(true);
+    setDone('data');
+  };
+
+  const deleteBodyweight = async () => {
+    try {
+      await store.deleteAllBodyweight();
+    } catch (err) {
+      throw new Error('The weigh-ins were not deleted: ' + (err instanceof Error ? err.message : String(err)));
+    }
+    setOpen(null);
+    setDone('bodyweight');
   };
 
   const deleteAccount = async () => {
@@ -212,10 +231,25 @@ export function DangerZone({ onDownload }: { onDownload: () => void }) {
       <SectionLabel expanded={expanded} onToggle={() => setExpanded((v) => !v)} controls={regionId}>
         Danger zone
       </SectionLabel>
-      {done && !expanded && <p className="text-sm text-good">All your data was deleted. Your account is still here.</p>}
+      {done && <p className="mb-3 text-sm text-good">{DONE_TEXT[done]}</p>}
       {expanded && (
         <div id={regionId} className="space-y-3">
-          {done && <p className="text-sm text-good">All your data was deleted. Your account is still here.</p>}
+          <div className="rounded-lg border border-danger-line p-3">
+            <p className="text-sm font-semibold text-ink">Delete all weigh-ins</p>
+            <p className="mt-1 text-xs text-dim">
+              Empties the bodyweight log, for instance after importing the wrong file. Workouts, routines and everything else
+              stay.
+            </p>
+            <Button
+              variant="danger"
+              size="sm"
+              className="mt-2"
+              disabled={store.bodyweight.length === 0}
+              onClick={() => setOpen('bodyweight')}
+            >
+              Delete all weigh-ins...
+            </Button>
+          </div>
           <div className="rounded-lg border border-danger-line p-3">
             <p className="text-sm font-semibold text-ink">Delete all my data</p>
             <p className="mt-1 text-xs text-dim">
@@ -238,6 +272,26 @@ export function DangerZone({ onDownload }: { onDownload: () => void }) {
         </div>
       )}
 
+      {open === 'bodyweight' && (
+        <ConfirmDialog
+          title="Delete all your weigh-ins?"
+          phrase={BODYWEIGHT_PHRASE}
+          phraseLabel={<>Type &ldquo;{BODYWEIGHT_PHRASE}&rdquo; to confirm</>}
+          confirmLabel="Delete all weigh-ins"
+          busyLabel="Deleting..."
+          onConfirm={deleteBodyweight}
+          onClose={() => setOpen(null)}
+        >
+          <p>
+            This cannot be undone. {plural(store.bodyweight.length, 'weigh-in', 'weigh-ins')}
+            {store.bodyweight.length > 0
+              ? ', from ' + store.bodyweight[0]?.date + ' to ' + store.bodyweight[store.bodyweight.length - 1]?.date
+              : ''}
+            , will be removed. Workouts, routines and everything else stay.
+          </p>
+          {download}
+        </ConfirmDialog>
+      )}
       {open === 'data' && (
         <ConfirmDialog
           title="Delete all your data?"

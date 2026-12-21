@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { parseBodyweightCsv } from './parseBodyweightCsv';
 import { HeaderMappingError } from './headerMap';
 import { makeBodyweightCsv } from '../test/helpers';
-import { SAMPLE_WEIGHT_FIXTURE } from '../test/fixtures';
+import { SAMPLE_FIXTURE, SAMPLE_WEIGHT_FIXTURE } from '../test/fixtures';
 
 /**
  * The measurements export is the messiest input this app takes: a decade of Apple
@@ -39,6 +39,24 @@ describe('parseBodyweightCsv', () => {
 
   it('throws rather than guessing when the headers are not a measurements export', () => {
     expect(() => parseBodyweightCsv('a,b,c\r\n1,2,3')).toThrow(HeaderMappingError);
+  });
+
+  it('refuses a workout export instead of reading the weight on the bar as bodyweight', () => {
+    // The trap: the workout log's `Gewicht` column matches the two-column shape,
+    // and enough sets fall between 30 and 300 kg to look like a weigh-in history.
+    const strong = readFileSync(SAMPLE_FIXTURE, 'utf8');
+    expect(() => parseBodyweightCsv(strong, { span: WIDE })).toThrow(HeaderMappingError);
+    expect(() => parseBodyweightCsv(strong)).toThrow('workout export');
+
+    const english = 'Date,Workout Name,Exercise Name,Set Order,Weight,Reps\n2023-03-01 08:00:00,A,Squat,1,80,5\n';
+    expect(() => parseBodyweightCsv(english)).toThrow('workout export');
+
+    const hevy = 'title,start_time,end_time,exercise_title,set_index,set_type,weight_kg,reps\nA,1 Mar 2023,1 Mar 2023,Squat,0,normal,80,5\n';
+    expect(() => parseBodyweightCsv(hevy)).toThrow('workout export');
+
+    // The real measurements export still reads, and so does the two-column shape.
+    expect(parseBodyweightCsv(readFileSync(SAMPLE_WEIGHT_FIXTURE, 'utf8'), { span: WIDE }).entries.length).toBeGreaterThan(0);
+    expect(parseBodyweightCsv('Date,Weight\n2023-03-01 08:00:00,80\n', { span: WIDE }).entries).toEqual([{ date: '2023-03-01', kg: 80 }]);
   });
 
   it('returns an empty result for empty input instead of throwing', () => {

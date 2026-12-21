@@ -264,6 +264,23 @@
     color: inherit;
   }
 
+  /* iOS Safari draws date and time fields at an intrinsic width and height of
+     their own: they refuse to shrink in a row and stand taller or shorter than
+     the inputs beside them. Scoped to iOS, where desktop browsers would lose
+     their calendar button to `appearance: none`. */
+  @supports (-webkit-touch-callout: none) {
+    :where(input[type='date'], input[type='datetime-local'], input[type='time']) {
+      -webkit-appearance: none;
+      appearance: none;
+      min-width: 0;
+      /* An Input's height: one line of text-sm, py-1.5 and the border. */
+      min-height: calc(2rem + 2px);
+    }
+    ::-webkit-date-and-time-value {
+      text-align: left;
+    }
+  }
+
   /* `color-scheme` above darkens the native widgets; this states the accent they
      tint with. Settings and the tagging tray are full of them. */
   :where(input[type='checkbox'], input[type='radio'], progress) {

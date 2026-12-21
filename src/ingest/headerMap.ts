@@ -209,7 +209,29 @@ export type BodyweightHeaderMapResult = {
   unrecognised: string[];
 };
 
+/**
+ * A workout log, recognised by its exercise column: Strong's in any language
+ * we know, or Hevy's `exercise_title`. Its weight column is the load on the
+ * bar, which the measurements reader would otherwise take for bodyweight --
+ * every set between 30 and 300 kg a "weigh-in".
+ */
+export function isWorkoutHeader(headers: string[]): boolean {
+  return headers.some((h) => {
+    const key = normalizeHeader(h);
+    return ALIASES[key] === 'exerciseName' || key === 'exercisetitle';
+  });
+}
+
 export function mapBodyweightHeaders(headers: string[]): BodyweightHeaderMapResult {
+  if (isWorkoutHeader(headers)) {
+    throw new HeaderMappingError(
+      'This is a workout export, not a body measurements export: it has a column of exercises, and its weights are ' +
+        'what was lifted. Strong exports two files; the bodyweight is in the measurements one, which has a ' +
+        '"Measurement Type" column.',
+      headers.filter((h) => h.trim().length > 0),
+      [],
+    );
+  }
   const { index, unrecognised, missing, weightUnitFromHeader } = matchHeaders(
     headers,
     BW_ALIASES,

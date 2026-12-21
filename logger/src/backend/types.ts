@@ -57,6 +57,8 @@ export interface Backend {
   /** Insert or overwrite by date. */
   saveBodyweight(entries: BodyweightEntry[]): Promise<void>;
   deleteBodyweight(date: string): Promise<void>;
+  /** Every weigh-in, e.g. after importing the wrong file. Nothing else is touched. */
+  deleteAllBodyweight(): Promise<void>;
 }
 
 /** A failure worth showing the user as-is. */

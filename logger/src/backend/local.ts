@@ -151,4 +151,8 @@ export class LocalBackend implements Backend {
   async deleteBodyweight(date: string): Promise<void> {
     await set(this.key('bodyweight'), (await this.listBodyweight()).filter((e) => e.date !== date));
   }
+
+  async deleteAllBodyweight(): Promise<void> {
+    await del(this.key('bodyweight'));
+  }
 }
