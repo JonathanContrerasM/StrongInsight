@@ -29,13 +29,22 @@ configured.
   warm-up, drop, to failure); last session's numbers beside every set; notes.
   The session in progress is saved on the device at every keystroke.
 - History, with edit and delete.
+- Routines: build one, or save a past workout as one, and start a session from
+  it. A routine holds the exercises and set layout, never the weights.
+- A rest timer that starts when a set is ticked (length set under Profile).
+- A bodyweight log, one entry per day. It travels with the hand-off, so
+  StrongInsight counts pull ups and dips at your real weight.
+- Works with no signal: the app opens from a copy on the device, a workout
+  finished offline waits in an outbox and is sent when the connection returns.
+- Installable: "Add to Home Screen" gives it an icon and a full-screen window.
 - One tap to StrongInsight: "Open in StrongInsight" opens it in a new tab with the
   whole history loaded. The same data can be downloaded as a CSV.
 
 ## Setting up the backend
 
 1. Create a Supabase project and run [`supabase/schema.sql`](supabase/schema.sql)
-   once in its SQL editor.
+   in its SQL editor. It is safe to run again, and has to be run again whenever
+   it changes (it creates what is missing and leaves existing rows alone).
 2. Copy `.env.example` to `.env.local` and fill in the project URL and the
    publishable key. Both are public by design; row-level security protects the
    rows.
@@ -47,6 +56,26 @@ configured.
 Deploying: a static Vite build. Set the project's root directory to `logger`,
 keep "include files outside the root directory" on (the build imports
 `../src`), and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY`.
+
+## Offline, and what it does not cover
+
+Three pieces, each small:
+
+- `public/sw.js` caches this site's own page and hashed assets, so the app
+  starts with no network. It never touches a request to another origin.
+- The store keeps a copy of the last loaded state in IndexedDB and opens from it
+  when the server cannot be reached.
+- A finished workout that cannot be sent is written to an outbox in
+  `localStorage` in the same tick as "Finish", and sent on the next `online`
+  event, every 30 seconds while waiting, and at the next start.
+
+That outbox is the only write that succeeds offline. Importing, deleting,
+editing the profile, routines and bodyweight entries all report the failure
+instead: showing them as saved when they were not would be worse than an error.
+
+The rest timer can only signal while the page is on screen. A web page cannot
+alert through a locked phone; that is the one thing a native app would do
+better.
 
 ## The hand-off to StrongInsight
 
@@ -77,7 +106,7 @@ src/
   backend/      the Backend interface; Supabase over plain fetch; a local stand-in
   lib/          pure rules: the workout in progress, import conversion, the library
   state/        one provider holding the signed-in user's data
-  views/        Auth, Logger, ExercisePicker, History, Exercises, Profile
+  views/        Auth, Logger, RestTimer, Routines, ExercisePicker, History, Exercises, Profile
   data/         catalogue.json, built by scripts/build-catalogue.mjs
 ```
 

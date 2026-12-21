@@ -1,4 +1,12 @@
-import { DEFAULT_PROFILE, type CustomExercise, type Profile, type User, type WorkoutDoc } from '../model';
+import {
+  DEFAULT_PROFILE,
+  type BodyweightEntry,
+  type CustomExercise,
+  type Profile,
+  type Routine,
+  type User,
+  type WorkoutDoc,
+} from '../model';
 import { BackendError, type Backend } from './types';
 
 /**
@@ -247,16 +255,22 @@ export class SupabaseBackend implements Backend {
   }
 
   async getProfile(): Promise<Profile> {
-    const res = await this.rest('GET', 'profiles?select=display_name,unit&limit=1');
-    const row = ((await res.json()) as Array<{ display_name: string; unit: Profile['unit'] }>)[0];
-    return row ? { displayName: row.display_name, unit: row.unit } : DEFAULT_PROFILE;
+    const res = await this.rest('GET', 'profiles?select=display_name,unit,rest_seconds&limit=1');
+    const row = ((await res.json()) as Array<{ display_name: string; unit: Profile['unit']; rest_seconds: number }>)[0];
+    return row ? { displayName: row.display_name, unit: row.unit, restSeconds: row.rest_seconds } : DEFAULT_PROFILE;
   }
 
   async saveProfile(profile: Profile): Promise<void> {
     const id = this.session?.user.id;
     if (!id) throw new BackendError('You are signed out.', 401);
     await this.upsert('profiles', 'id', [
-      { id, display_name: profile.displayName, unit: profile.unit, updated_at: new Date(this.now()).toISOString() },
+      {
+        id,
+        display_name: profile.displayName,
+        unit: profile.unit,
+        rest_seconds: profile.restSeconds,
+        updated_at: new Date(this.now()).toISOString(),
+      },
     ]);
   }
 
@@ -302,5 +316,39 @@ export class SupabaseBackend implements Backend {
 
   async deleteExercise(name: string): Promise<void> {
     await this.rest('DELETE', 'exercises?name=eq.' + encodeURIComponent(name));
+  }
+
+  async listRoutines(): Promise<Routine[]> {
+    const res = await this.rest('GET', 'routines?select=id,name,exercises,updated_at&order=name.asc');
+    const rows = (await res.json()) as Array<{ id: string; name: string; exercises: Routine['exercises']; updated_at: string }>;
+    return rows.map((r) => ({ id: r.id, name: r.name, exercises: r.exercises, updatedAt: r.updated_at }));
+  }
+
+  async saveRoutine(routine: Routine): Promise<void> {
+    await this.upsert('routines', 'id', [
+      { id: routine.id, name: routine.name, exercises: routine.exercises, updated_at: routine.updatedAt },
+    ]);
+  }
+
+  async deleteRoutine(id: string): Promise<void> {
+    await this.rest('DELETE', 'routines?id=eq.' + encodeURIComponent(id));
+  }
+
+  async listBodyweight(): Promise<BodyweightEntry[]> {
+    const out: BodyweightEntry[] = [];
+    for (let offset = 0; ; offset += PAGE) {
+      const res = await this.rest('GET', 'bodyweight?select=date,kg&order=date.asc&limit=' + PAGE + '&offset=' + offset);
+      const rows = (await res.json()) as Array<{ date: string; kg: number }>;
+      for (const r of rows) out.push({ date: r.date, kg: Number(r.kg) });
+      if (rows.length < PAGE) return out;
+    }
+  }
+
+  async saveBodyweight(entries: BodyweightEntry[]): Promise<void> {
+    await this.upsert('bodyweight', 'user_id,date', entries);
+  }
+
+  async deleteBodyweight(date: string): Promise<void> {
+    await this.rest('DELETE', 'bodyweight?date=eq.' + encodeURIComponent(date));
   }
 }

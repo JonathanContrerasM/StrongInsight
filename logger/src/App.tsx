@@ -146,6 +146,16 @@ function Shell() {
         )}
         {store.status === 'ready' && (
           <>
+            {(store.offline || store.pending > 0) && (
+              <div className="mb-4">
+                <Notice title={store.pending > 0 ? 'Waiting to sync' : 'Offline'}>
+                  {store.pending > 0
+                    ? store.pending + (store.pending === 1 ? ' workout is' : ' workouts are') +
+                      ' saved on this device and will be sent when the connection is back.'
+                    : 'Showing the copy saved on this device. You can log a workout; it will be sent when the connection is back.'}
+                </Notice>
+              </div>
+            )}
             {route.tab === 'log' && <Logger onFinished={(id) => go('history', id)} />}
             {route.tab === 'history' &&
               (route.detail ? (

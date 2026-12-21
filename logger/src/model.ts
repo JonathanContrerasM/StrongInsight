@@ -46,9 +46,26 @@ export type WorkoutDoc = {
 export type Profile = {
   displayName: string;
   unit: WeightUnit;
+  /** Rest countdown started when a set is ticked. 0 = off. */
+  restSeconds: number;
 };
 
-export const DEFAULT_PROFILE: Profile = { displayName: '', unit: 'kg' };
+export const DEFAULT_PROFILE: Profile = { displayName: '', unit: 'kg', restSeconds: 120 };
+
+/**
+ * A planned session: which exercises, and how many sets of which type. It holds
+ * no weights -- those come from the last time each lift was done, so a routine
+ * never goes stale.
+ */
+export type Routine = {
+  id: string;
+  name: string;
+  exercises: Array<{ name: string; notes: string; sets: SetType[] }>;
+  updatedAt: string;
+};
+
+/** One weigh-in. `date` is a local calendar day, YYYY-MM-DD, as in StrongInsight. */
+export type BodyweightEntry = { date: string; kg: number };
 
 /** An exercise the user defined or corrected. Catalogue entries are not stored per user. */
 export type CustomExercise = {

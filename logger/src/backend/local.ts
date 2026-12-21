@@ -1,5 +1,13 @@
 import { get, set } from 'idb-keyval';
-import { DEFAULT_PROFILE, type CustomExercise, type Profile, type User, type WorkoutDoc } from '../model';
+import {
+  DEFAULT_PROFILE,
+  type BodyweightEntry,
+  type CustomExercise,
+  type Profile,
+  type Routine,
+  type User,
+  type WorkoutDoc,
+} from '../model';
 import { BackendError, type Backend } from './types';
 
 /**
@@ -64,7 +72,7 @@ export class LocalBackend implements Backend {
   }
 
   async getProfile(): Promise<Profile> {
-    return (await get<Profile>(this.key('profile'))) ?? DEFAULT_PROFILE;
+    return { ...DEFAULT_PROFILE, ...(await get<Partial<Profile>>(this.key('profile'))) };
   }
 
   async saveProfile(profile: Profile): Promise<void> {
@@ -98,5 +106,32 @@ export class LocalBackend implements Backend {
 
   async deleteExercise(name: string): Promise<void> {
     await set(this.key('exercises'), (await this.listExercises()).filter((e) => e.name !== name));
+  }
+
+  async listRoutines(): Promise<Routine[]> {
+    return (await get<Routine[]>(this.key('routines'))) ?? [];
+  }
+
+  async saveRoutine(routine: Routine): Promise<void> {
+    await set(this.key('routines'), [...(await this.listRoutines()).filter((r) => r.id !== routine.id), routine]);
+  }
+
+  async deleteRoutine(id: string): Promise<void> {
+    await set(this.key('routines'), (await this.listRoutines()).filter((r) => r.id !== id));
+  }
+
+  async listBodyweight(): Promise<BodyweightEntry[]> {
+    const all = (await get<BodyweightEntry[]>(this.key('bodyweight'))) ?? [];
+    return [...all].sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  async saveBodyweight(entries: BodyweightEntry[]): Promise<void> {
+    const byDate = new Map((await this.listBodyweight()).map((e) => [e.date, e]));
+    for (const e of entries) byDate.set(e.date, e);
+    await set(this.key('bodyweight'), [...byDate.values()]);
+  }
+
+  async deleteBodyweight(date: string): Promise<void> {
+    await set(this.key('bodyweight'), (await this.listBodyweight()).filter((e) => e.date !== date));
   }
 }

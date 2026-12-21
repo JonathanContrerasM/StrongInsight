@@ -1,8 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { get, set } from 'idb-keyval';
 import { backend } from '../backend';
-import { DEFAULT_PROFILE, type CustomExercise, type Profile, type User, type WorkoutDoc } from '../model';
+import {
+  DEFAULT_PROFILE,
+  type BodyweightEntry,
+  type CustomExercise,
+  type Profile,
+  type Routine,
+  type User,
+  type WorkoutDoc,
+} from '../model';
 import { loadActive, storeActive, type ActiveWorkout } from '../lib/active';
 import { buildLibrary, type LibraryEntry } from '../lib/library';
+import { isNetworkError, mergeWorkouts, readOutbox, writeOutbox } from '../lib/offline';
 
 /**
  * Everything the screens share, loaded once per sign-in.
@@ -11,15 +21,32 @@ import { buildLibrary, type LibraryEntry } from '../lib/library';
  * library's ordering and the hand-off all read, and a few thousand small
  * documents is nothing. Writes go to the backend first and to memory only once
  * they succeeded, so the screen never shows something the server refused.
+ *
+ * Two things make it usable with no signal, which is where it is used:
+ *
+ *  - A copy of the last loaded state is kept on the device. If the server
+ *    cannot be reached at start-up, the app opens from that copy.
+ *  - A finished workout that cannot be sent goes to an outbox on the device and
+ *    is sent when the connection returns. That is the ONE write allowed to
+ *    succeed offline; everything else reports the failure, because pretending a
+ *    deleted workout or an edited profile was saved would be a lie.
  */
-type Store = {
+type Snapshot = {
+  profile: Profile;
+  workouts: WorkoutDoc[];
+  custom: CustomExercise[];
+  routines: Routine[];
+  bodyweight: BodyweightEntry[];
+};
+
+type Store = Snapshot & {
   user: User;
   status: 'loading' | 'ready' | 'error';
   error: string | null;
-  profile: Profile;
-  /** Oldest first. */
-  workouts: WorkoutDoc[];
-  custom: CustomExercise[];
+  /** True when the screen is showing the device's copy because the server was unreachable. */
+  offline: boolean;
+  /** Finished workouts waiting to be sent. */
+  pending: number;
   library: LibraryEntry[];
   active: ActiveWorkout | null;
   setActive: (next: ActiveWorkout | null | ((cur: ActiveWorkout | null) => ActiveWorkout | null)) => void;
@@ -28,40 +55,77 @@ type Store = {
   deleteWorkout: (id: string) => Promise<void>;
   saveExercise: (exercise: CustomExercise) => Promise<void>;
   deleteExercise: (name: string) => Promise<void>;
+  saveRoutine: (routine: Routine) => Promise<void>;
+  deleteRoutine: (id: string) => Promise<void>;
+  saveBodyweight: (entry: BodyweightEntry) => Promise<void>;
+  deleteBodyweight: (date: string) => Promise<void>;
   reload: () => void;
 };
 
 const Ctx = createContext<Store | null>(null);
-
-function sorted(list: WorkoutDoc[]): WorkoutDoc[] {
-  return [...list].sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id));
-}
+const EMPTY: Snapshot = { profile: DEFAULT_PROFILE, workouts: [], custom: [], routines: [], bodyweight: [] };
+/** Outbox retry while something is waiting. The `online` event covers the common case. */
+const RETRY_MS = 30_000;
 
 export function StoreProvider({ user, children }: { user: User; children: ReactNode }) {
   const [status, setStatus] = useState<Store['status']>('loading');
   const [error, setError] = useState<string | null>(null);
-  const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE);
-  const [workouts, setWorkouts] = useState<WorkoutDoc[]>([]);
-  const [custom, setCustom] = useState<CustomExercise[]>([]);
+  const [offline, setOffline] = useState(false);
+  const [snap, setSnap] = useState<Snapshot>(EMPTY);
+  const [pending, setPending] = useState(() => readOutbox(user.id).length);
   const [active, setActiveState] = useState<ActiveWorkout | null>(() => loadActive(user.id));
   const [attempt, setAttempt] = useState(0);
-  const userId = useRef(user.id);
-  userId.current = user.id;
+  const cacheKey = 'stronglog:cache:' + user.id;
+  const ready = useRef(false);
+
+  /** Send whatever is waiting. Quietly gives up while still offline. */
+  const flush = useCallback(async () => {
+    const waiting = readOutbox(user.id);
+    if (waiting.length === 0) return;
+    try {
+      await backend.saveWorkouts(waiting);
+      // Only drop what was sent: a workout finished during the request stays queued.
+      const sent = new Set(waiting.map((w) => w.id + w.updatedAt));
+      const left = readOutbox(user.id).filter((w) => !sent.has(w.id + w.updatedAt));
+      writeOutbox(user.id, left);
+      setPending(left.length);
+      if (left.length === 0) setOffline(false);
+    } catch {
+      /* still unreachable: the next trigger tries again */
+    }
+  }, [user.id]);
 
   useEffect(() => {
     let cancelled = false;
+    ready.current = false;
     setStatus('loading');
     setError(null);
-    Promise.all([backend.getProfile(), backend.listWorkouts(), backend.listExercises()]).then(
-      ([p, w, c]) => {
+    Promise.all([
+      backend.getProfile(),
+      backend.listWorkouts(),
+      backend.listExercises(),
+      backend.listRoutines(),
+      backend.listBodyweight(),
+    ]).then(
+      ([profile, workouts, custom, routines, bodyweight]) => {
         if (cancelled) return;
-        setProfile(p);
-        setWorkouts(sorted(w));
-        setCustom(c);
+        // Anything still in the outbox is newer than what the server just returned.
+        setSnap({ profile, workouts: mergeWorkouts(workouts, readOutbox(user.id)), custom, routines, bodyweight });
+        setOffline(false);
         setStatus('ready');
+        ready.current = true;
+        void flush();
       },
-      (err: unknown) => {
+      async (err: unknown) => {
+        const cached = isNetworkError(err) ? await get<Snapshot>(cacheKey).catch(() => undefined) : undefined;
         if (cancelled) return;
+        if (cached) {
+          setSnap({ ...EMPTY, ...cached, workouts: mergeWorkouts(cached.workouts, readOutbox(user.id)) });
+          setOffline(true);
+          setStatus('ready');
+          ready.current = true;
+          return;
+        }
         setError(err instanceof Error ? err.message : String(err));
         setStatus('error');
       },
@@ -69,55 +133,123 @@ export function StoreProvider({ user, children }: { user: User; children: ReactN
     return () => {
       cancelled = true;
     };
-  }, [user.id, attempt]);
+  }, [user.id, attempt, cacheKey, flush]);
 
-  const setActive = useCallback<Store['setActive']>((next) => {
-    setActiveState((cur) => {
-      const value = typeof next === 'function' ? next(cur) : next;
-      storeActive(userId.current, value);
-      return value;
-    });
+  // Keep the device copy current. Skipped until the first load, so an empty
+  // start-up state can never overwrite a good copy.
+  useEffect(() => {
+    if (ready.current) void set(cacheKey, snap).catch(() => undefined);
+  }, [snap, cacheKey]);
+
+  useEffect(() => {
+    const onOnline = () => {
+      void flush();
+      // Coming back online is also the moment to replace the device copy with the truth.
+      if (offline) setAttempt((n) => n + 1);
+    };
+    window.addEventListener('online', onOnline);
+    const timer = pending > 0 ? window.setInterval(() => void flush(), RETRY_MS) : undefined;
+    return () => {
+      window.removeEventListener('online', onOnline);
+      if (timer !== undefined) window.clearInterval(timer);
+    };
+  }, [flush, pending, offline]);
+
+  const setActive = useCallback<Store['setActive']>(
+    (next) => {
+      setActiveState((cur) => {
+        const value = typeof next === 'function' ? next(cur) : next;
+        storeActive(user.id, value);
+        return value;
+      });
+    },
+    [user.id],
+  );
+
+  const patch = (fn: (s: Snapshot) => Partial<Snapshot>) => setSnap((s) => ({ ...s, ...fn(s) }));
+
+  const saveProfile = useCallback(async (profile: Profile) => {
+    await backend.saveProfile(profile);
+    patch(() => ({ profile }));
   }, []);
 
-  const saveProfile = useCallback(async (next: Profile) => {
-    await backend.saveProfile(next);
-    setProfile(next);
-  }, []);
+  const saveWorkouts = useCallback(
+    async (docs: WorkoutDoc[]) => {
+      try {
+        await backend.saveWorkouts(docs);
+      } catch (err) {
+        // A session logged in a basement must not be lost to the lack of a signal.
+        // A bulk import is different: it can simply be dropped on the page again.
+        if (!isNetworkError(err) || docs.some((d) => d.source === 'import')) throw err;
+        const waiting = mergeWorkouts(readOutbox(user.id), docs);
+        writeOutbox(user.id, waiting);
+        setPending(waiting.length);
+        setOffline(true);
+      }
+      patch((s) => ({ workouts: mergeWorkouts(s.workouts, docs) }));
+    },
+    [user.id],
+  );
 
-  const saveWorkouts = useCallback(async (docs: WorkoutDoc[]) => {
-    await backend.saveWorkouts(docs);
-    setWorkouts((cur) => {
-      const byId = new Map(cur.map((w) => [w.id, w]));
-      for (const d of docs) byId.set(d.id, d);
-      return sorted([...byId.values()]);
-    });
-  }, []);
-
-  const deleteWorkout = useCallback(async (id: string) => {
-    await backend.deleteWorkout(id);
-    setWorkouts((cur) => cur.filter((w) => w.id !== id));
-  }, []);
+  const deleteWorkout = useCallback(
+    async (id: string) => {
+      const waiting = readOutbox(user.id);
+      if (waiting.some((w) => w.id === id)) {
+        // Never sent: removing it from the outbox is the whole deletion.
+        const left = waiting.filter((w) => w.id !== id);
+        writeOutbox(user.id, left);
+        setPending(left.length);
+      }
+      await backend.deleteWorkout(id);
+      patch((s) => ({ workouts: s.workouts.filter((w) => w.id !== id) }));
+    },
+    [user.id],
+  );
 
   const saveExercise = useCallback(async (exercise: CustomExercise) => {
     await backend.saveExercises([exercise]);
-    setCustom((cur) => [...cur.filter((c) => c.name !== exercise.name), exercise]);
+    patch((s) => ({ custom: [...s.custom.filter((c) => c.name !== exercise.name), exercise] }));
   }, []);
 
   const deleteExercise = useCallback(async (name: string) => {
     await backend.deleteExercise(name);
-    setCustom((cur) => cur.filter((c) => c.name !== name));
+    patch((s) => ({ custom: s.custom.filter((c) => c.name !== name) }));
   }, []);
 
-  const library = useMemo(() => buildLibrary(workouts, custom), [workouts, custom]);
+  const saveRoutine = useCallback(async (routine: Routine) => {
+    await backend.saveRoutine(routine);
+    patch((s) => ({
+      routines: [...s.routines.filter((r) => r.id !== routine.id), routine].sort((a, b) => a.name.localeCompare(b.name)),
+    }));
+  }, []);
+
+  const deleteRoutine = useCallback(async (id: string) => {
+    await backend.deleteRoutine(id);
+    patch((s) => ({ routines: s.routines.filter((r) => r.id !== id) }));
+  }, []);
+
+  const saveBodyweight = useCallback(async (entry: BodyweightEntry) => {
+    await backend.saveBodyweight([entry]);
+    patch((s) => ({
+      bodyweight: [...s.bodyweight.filter((e) => e.date !== entry.date), entry].sort((a, b) => a.date.localeCompare(b.date)),
+    }));
+  }, []);
+
+  const deleteBodyweight = useCallback(async (date: string) => {
+    await backend.deleteBodyweight(date);
+    patch((s) => ({ bodyweight: s.bodyweight.filter((e) => e.date !== date) }));
+  }, []);
+
+  const library = useMemo(() => buildLibrary(snap.workouts, snap.custom), [snap.workouts, snap.custom]);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
 
   const value: Store = {
+    ...snap,
     user,
     status,
     error,
-    profile,
-    workouts,
-    custom,
+    offline,
+    pending,
     library,
     active,
     setActive,
@@ -126,6 +258,10 @@ export function StoreProvider({ user, children }: { user: User; children: ReactN
     deleteWorkout,
     saveExercise,
     deleteExercise,
+    saveRoutine,
+    deleteRoutine,
+    saveBodyweight,
+    deleteBodyweight,
     reload,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

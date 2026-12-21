@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Badge, Button, Card, EmptyState, Notice } from '../../../src/ui/primitives';
 import { formatDuration } from '../../../src/format';
 import { durationSec, volumeKg, type SetType, type WorkoutDoc } from '../model';
-import { reopen } from '../lib/active';
+import { reopen, routineFromWorkout } from '../lib/active';
+import { newId } from '../lib/ids';
 import { clock, toUnit, weightText } from '../lib/units';
 import { useStore } from '../state/store';
 
@@ -72,6 +73,7 @@ export function History({ onOpen }: { onOpen: (id: string) => void }) {
 export function WorkoutDetail({ id, onBack, onEdit }: { id: string; onBack: () => void; onEdit: () => void }) {
   const store = useStore();
   const [error, setError] = useState<string | null>(null);
+  const [savedRoutine, setSavedRoutine] = useState(false);
   const w = store.workouts.find((x) => x.id === id);
   if (!w) {
     return (
@@ -86,6 +88,14 @@ export function WorkoutDetail({ id, onBack, onEdit }: { id: string; onBack: () =
     if (store.active && !window.confirm('A workout is in progress. Replace it with this one for editing?')) return;
     store.setActive(reopen(w));
     onEdit();
+  };
+  const asRoutine = async () => {
+    try {
+      await store.saveRoutine(routineFromWorkout(newId(), w, new Date()));
+      setSavedRoutine(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
   const remove = async () => {
     if (!window.confirm('Delete "' + w.title + '" from ' + when(w.startedAt) + '? This cannot be undone.')) return;
@@ -135,6 +145,9 @@ export function WorkoutDetail({ id, onBack, onEdit }: { id: string; onBack: () =
       <div className="flex gap-2">
         <Button className="flex-1" onClick={edit}>
           Edit
+        </Button>
+        <Button className="flex-1" disabled={savedRoutine} onClick={() => void asRoutine()}>
+          {savedRoutine ? 'Saved as routine' : 'Save as routine'}
         </Button>
         <Button variant="danger" onClick={() => void remove()}>
           Delete

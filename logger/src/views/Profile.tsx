@@ -4,7 +4,9 @@ import type { GenericMapping, WeightUnit } from '../../../src/model/types';
 import { NeedsMappingError, type HeaderPeek } from '../../../src/ingest/parseGenericCsv';
 import { parseWorkoutCsv } from '../../../src/ingest/sources';
 import { CsvDropzone } from '../../../src/ui/CsvDropzone';
-import { Button, Card, Field, Input, Notice, SegmentedControl } from '../../../src/ui/primitives';
+import { Button, Card, Field, Input, Notice, SegmentedControl, Select } from '../../../src/ui/primitives';
+import { toDateInput } from '../../../src/format';
+import { clock, fromUnit, parseNumber, weightText } from '../lib/units';
 import { ColumnMapper } from '../../../src/views/ColumnMapper';
 import { workoutsFromParse } from '../lib/convert';
 import { workoutsToCsv } from '../lib/export';
@@ -115,7 +117,7 @@ export function AnalyseCard() {
     setBusy(true);
     setResult(null);
     // No await before window.open inside sendToInsight: the tab must open in the click itself.
-    void sendToInsight(workoutsToCsv(store.workouts), filename).then((r) => {
+    void sendToInsight(workoutsToCsv(store.workouts), filename, store.bodyweight).then((r) => {
       setResult(r);
       setBusy(false);
     });
@@ -125,7 +127,7 @@ export function AnalyseCard() {
     <Card
       rail
       title="Analyse in StrongInsight"
-      subtitle="Opens StrongInsight in a new tab with your whole history loaded. It goes from this tab straight to that one; StrongInsight keeps it in the browser and sends it nowhere."
+      subtitle="Opens StrongInsight in a new tab with your whole history and bodyweight log loaded. It goes from this tab straight to that one; StrongInsight keeps it in the browser and sends it nowhere."
     >
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" disabled={busy || count === 0} onClick={open}>
@@ -150,6 +152,72 @@ export function AnalyseCard() {
   );
 }
 
+/**
+ * Weigh-ins. They matter more than they look: a pull up or a dip is bodyweight
+ * plus the belt, so without these StrongInsight has to assume a bodyweight.
+ */
+function BodyweightCard() {
+  const store = useStore();
+  const unit = store.profile.unit;
+  const [date, setDate] = useState(() => toDateInput(new Date()));
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const newestFirst = [...store.bodyweight].reverse();
+
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const value = parseNumber(text);
+    if (value === null || value <= 0 || !date) return setError('Enter a date and a weight.');
+    setError(null);
+    try {
+      await store.saveBodyweight({ date, kg: Math.round(fromUnit(value, unit) * 100) / 100 });
+      setText('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  return (
+    <Card
+      title="Bodyweight"
+      subtitle="One entry per day. Pull ups, dips and push ups are counted as bodyweight plus any added load, so these make that load real."
+    >
+      <form onSubmit={(e) => void add(e)} className="flex items-end gap-2">
+        <Field label="Date" className="flex-1">
+          <Input type="date" value={date} max={toDateInput(new Date())} onChange={(e) => setDate(e.target.value)} />
+        </Field>
+        <Field label={'Weight (' + unit + ')'} className="w-28">
+          <Input inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} />
+        </Field>
+        <Button type="submit" variant="primary">
+          Add
+        </Button>
+      </form>
+      {error && (
+        <div className="mt-3">
+          <Notice tone="danger">{error}</Notice>
+        </div>
+      )}
+      {newestFirst.length > 0 && (
+        <ul className="mt-3 divide-y divide-line">
+          {newestFirst.slice(0, 8).map((entry) => (
+            <li key={entry.date} className="num flex items-center gap-3 py-1.5 text-sm">
+              <span className="text-dim">{entry.date}</span>
+              <span className="flex-1 text-ink">
+                {weightText(entry.kg, unit)} {unit}
+              </span>
+              <Button variant="ghost" size="sm" onClick={() => void store.deleteBodyweight(entry.date).catch(() => undefined)}>
+                Delete
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {newestFirst.length > 8 && <p className="mt-2 text-xs text-faint">{newestFirst.length - 8} older entries not shown.</p>}
+    </Card>
+  );
+}
+
 export function Profile() {
   const store = useStore();
   const [name, setName] = useState(store.profile.displayName);
@@ -158,7 +226,7 @@ export function Profile() {
 
   useEffect(() => setName(store.profile.displayName), [store.profile.displayName]);
 
-  const save = async (patch: { displayName?: string; unit?: WeightUnit }) => {
+  const save = async (patch: { displayName?: string; unit?: WeightUnit; restSeconds?: number }) => {
     setError(null);
     try {
       await store.saveProfile({ ...store.profile, ...patch });
@@ -192,11 +260,23 @@ export function Profile() {
               onChange={(unit) => void save({ unit })}
             />
           </Field>
+          <Field label="Rest timer" hint="Starts when you tick a set. It can only alert you while the app is on screen.">
+            <Select value={String(store.profile.restSeconds)} onChange={(e) => void save({ restSeconds: Number(e.target.value) })}>
+              <option value="0">Off</option>
+              {[60, 90, 120, 150, 180, 240, 300].map((s) => (
+                <option key={s} value={s}>
+                  {clock(s)}
+                </option>
+              ))}
+            </Select>
+          </Field>
           {error && <Notice tone="danger">{error}</Notice>}
         </div>
       </Card>
 
       <AnalyseCard />
+
+      <BodyweightCard />
 
       <ImportCard />
 

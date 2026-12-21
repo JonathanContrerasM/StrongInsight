@@ -41,6 +41,8 @@ export function HandoffReceiver({ onImported }: { onImported: () => void }) {
     setBusy(true);
     data.importCsv(o.message.csv, o.message.filename).then(
       () => {
+        // Weigh-ins travel with the history: bodyweight lifts are wrong without them.
+        if (o.message.bodyweight && o.message.bodyweight.length > 0) data.setBodyweight(o.message.bodyweight);
         reply(o.origin, { ok: true, workouts: o.workouts, message: '' });
         setOffer(null);
         setBusy(false);
@@ -101,7 +103,9 @@ export function HandoffReceiver({ onImported }: { onImported: () => void }) {
         title="Replace your history with the one from StrongLog?"
         subtitle={
           'StrongLog sent ' + offer.workouts.toLocaleString('en-US') + ' workouts and ' +
-          offer.sets.toLocaleString('en-US') + ' sets. The history in this browser will be replaced; the previous import is archived, and exports you added on top are kept.'
+          offer.sets.toLocaleString('en-US') + ' sets. The history in this browser will be replaced' +
+          (offer.message.bodyweight?.length ? ', along with its bodyweight log' : '') +
+          '; the previous import is archived, and exports you added on top are kept.'
         }
       >
         <div className="flex gap-2">

@@ -1,4 +1,4 @@
-import { SET_TYPES, emptySet, type LoggedExercise, type LoggedSet, type WorkoutDoc } from '../model';
+import { SET_TYPES, emptySet, type LoggedExercise, type LoggedSet, type Routine, type WorkoutDoc } from '../model';
 
 /**
  * The workout being logged right now, and every change that can be made to it.
@@ -27,6 +27,32 @@ export function defaultTitle(at: Date): string {
 
 export function startWorkout(id: string, now: Date): ActiveWorkout {
   return { id, title: defaultTitle(now), startedAt: now.toISOString(), notes: '', exercises: [], editing: null };
+}
+
+/** A session laid out from a routine: its exercises and set types, every set empty. */
+export function startFromRoutine(id: string, now: Date, routine: Routine): ActiveWorkout {
+  return {
+    id,
+    title: routine.name,
+    startedAt: now.toISOString(),
+    notes: '',
+    exercises: routine.exercises.map((e) => ({
+      name: e.name,
+      notes: e.notes,
+      sets: (e.sets.length > 0 ? e.sets : (['normal'] as const)).map((type) => emptySet(type)),
+    })),
+    editing: null,
+  };
+}
+
+/** The shape of a finished workout, kept as a plan: what was done, minus the numbers. */
+export function routineFromWorkout(id: string, doc: WorkoutDoc, now: Date): Routine {
+  return {
+    id,
+    name: doc.title,
+    exercises: doc.exercises.map((e) => ({ name: e.name, notes: '', sets: e.sets.map((s) => s.type) })),
+    updatedAt: now.toISOString(),
+  };
 }
 
 export function reopen(doc: WorkoutDoc): ActiveWorkout {

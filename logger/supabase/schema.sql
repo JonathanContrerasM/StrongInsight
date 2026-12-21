@@ -1,6 +1,6 @@
 -- StrongLog schema. Run once in the Supabase SQL editor (safe to run again).
 --
--- Three tables, each row owned by one user. Row-level security is on for all of
+-- Five tables, each row owned by one user. Row-level security is on for all of
 -- them and every policy is "your own rows only": the publishable key in the
 -- browser bundle can do nothing without a signed-in user's token, and with one
 -- it can only reach that user's rows.
@@ -37,13 +37,36 @@ create table if not exists public.exercises (
   primary key (user_id, name)
 );
 
+alter table public.profiles add column if not exists rest_seconds integer not null default 120;
+
+-- A planned session: exercises and their set layout, no weights.
+create table if not exists public.routines (
+  id         uuid primary key,
+  user_id    uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  name       text not null,
+  exercises  jsonb not null default '[]'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+-- One weigh-in per day.
+create table if not exists public.bodyweight (
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  date    date not null,
+  kg      numeric(6, 2) not null check (kg > 0),
+  primary key (user_id, date)
+);
+
 alter table public.profiles  enable row level security;
+alter table public.routines   enable row level security;
+alter table public.bodyweight enable row level security;
 alter table public.workouts  enable row level security;
 alter table public.exercises enable row level security;
 
 drop policy if exists "own profile"   on public.profiles;
 drop policy if exists "own workouts"  on public.workouts;
 drop policy if exists "own exercises" on public.exercises;
+drop policy if exists "own routines"   on public.routines;
+drop policy if exists "own bodyweight" on public.bodyweight;
 
 create policy "own profile" on public.profiles
   for all to authenticated
@@ -57,5 +80,17 @@ create policy "own exercises" on public.exercises
   for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
-grant select, insert, update, delete on public.profiles, public.workouts, public.exercises to authenticated;
-revoke all on public.profiles, public.workouts, public.exercises from anon;
+create policy "own routines" on public.routines
+  for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+create policy "own bodyweight" on public.bodyweight
+  for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+grant select, insert, update, delete
+  on public.profiles, public.workouts, public.exercises, public.routines, public.bodyweight
+  to authenticated;
+revoke all
+  on public.profiles, public.workouts, public.exercises, public.routines, public.bodyweight
+  from anon;

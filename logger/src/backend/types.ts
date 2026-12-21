@@ -1,4 +1,4 @@
-import type { CustomExercise, Profile, User, WorkoutDoc } from '../model';
+import type { BodyweightEntry, CustomExercise, Profile, Routine, User, WorkoutDoc } from '../model';
 
 /**
  * Everything StrongLog asks of a server, and nothing else.
@@ -32,6 +32,16 @@ export interface Backend {
   listExercises(): Promise<CustomExercise[]>;
   saveExercises(exercises: CustomExercise[]): Promise<void>;
   deleteExercise(name: string): Promise<void>;
+
+  listRoutines(): Promise<Routine[]>;
+  saveRoutine(routine: Routine): Promise<void>;
+  deleteRoutine(id: string): Promise<void>;
+
+  /** Oldest first. */
+  listBodyweight(): Promise<BodyweightEntry[]>;
+  /** Insert or overwrite by date. */
+  saveBodyweight(entries: BodyweightEntry[]): Promise<void>;
+  deleteBodyweight(date: string): Promise<void>;
 }
 
 /** A failure worth showing the user as-is. */

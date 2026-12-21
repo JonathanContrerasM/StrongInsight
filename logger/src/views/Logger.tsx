@@ -21,6 +21,8 @@ import { previousSets } from '../lib/library';
 import { clock, fromUnit, parseNumber, toUnit, weightText } from '../lib/units';
 import { useStore } from '../state/store';
 import { ExercisePicker } from './ExercisePicker';
+import { RestTimer } from './RestTimer';
+import { RoutineList } from './Routines';
 
 const TYPE_MARK: Record<SetType, string> = { normal: '', warmup: 'W', drop: 'D', failure: 'F' };
 const TYPE_NAME: Record<SetType, string> = {
@@ -112,6 +114,7 @@ function StartScreen() {
           Start an empty workout
         </Button>
       </Card>
+      <RoutineList />
       {store.workouts.length === 0 ? (
         <Notice tone="good" title="Bring your history with you">
           Coming from Strong or Hevy? Import your export under Profile, and every workout lands in
@@ -136,6 +139,7 @@ export function Logger({ onFinished }: { onFinished: (id: string) => void }) {
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [rest, setRest] = useState<{ endsAt: number; total: number } | null>(null);
 
   const previous = useMemo(() => {
     if (!active) return [];
@@ -181,7 +185,7 @@ export function Logger({ onFinished }: { onFinished: (id: string) => void }) {
   };
 
   return (
-    <div className="space-y-4 pb-4">
+    <div className={"space-y-4 " + (rest ? "pb-24" : "pb-4")}>
       <div className="flex items-center gap-2">
         <Input
           aria-label="Workout name"
@@ -296,7 +300,13 @@ export function Logger({ onFinished }: { onFinished: (id: string) => void }) {
                       type="button"
                       aria-label={s.done ? 'Mark set not done' : 'Mark set done'}
                       aria-pressed={s.done}
-                      onClick={() => change((a) => toggleDone(a, i, j, prev))}
+                      onClick={() => {
+                        change((a) => toggleDone(a, i, j, prev));
+                        // Ticking a set starts the rest; un-ticking one does not.
+                        if (!s.done && store.profile.restSeconds > 0) {
+                          setRest({ endsAt: Date.now() + store.profile.restSeconds * 1000, total: store.profile.restSeconds });
+                        }
+                      }}
                       className={
                         'h-9 rounded-md border text-sm font-bold transition-colors ' +
                         (s.done ? 'border-good bg-good text-surface' : 'border-line-strong bg-surface text-faint hover:border-good')
@@ -328,6 +338,12 @@ export function Logger({ onFinished }: { onFinished: (id: string) => void }) {
       <Button variant="ghost" className="w-full text-danger" onClick={onDiscard}>
         {active.editing ? 'Discard changes' : 'Discard workout'}
       </Button>
+
+      <RestTimer
+        endsAt={rest?.endsAt ?? null}
+        total={rest?.total ?? 0}
+        onChange={(endsAt) => setRest((r) => (endsAt === null || !r ? null : { ...r, endsAt }))}
+      />
 
       {picking && (
         <ExercisePicker

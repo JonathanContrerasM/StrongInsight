@@ -18,7 +18,15 @@ export const PROTOCOL_VERSION = 1;
 export const MAX_CSV_BYTES = 50 * 1024 * 1024;
 
 export type ReadyMessage = { type: 'stronginsight:ready'; version: number };
-export type ImportMessage = { type: 'stronginsight:import'; version: number; filename: string; csv: string };
+export type HandoffBodyweight = { date: string; kg: number };
+export type ImportMessage = {
+  type: 'stronginsight:import';
+  version: number;
+  filename: string;
+  csv: string;
+  /** Weigh-ins, one per local day (YYYY-MM-DD). Absent or empty leaves the receiver's own untouched. */
+  bodyweight?: HandoffBodyweight[];
+};
 export type ResultMessage = { type: 'stronginsight:imported'; ok: boolean; workouts: number; message: string };
 
 export const READY: ReadyMessage = { type: 'stronginsight:ready', version: PROTOCOL_VERSION };
@@ -55,7 +63,26 @@ export function isResultMessage(data: unknown): data is ResultMessage {
   return typeof data === 'object' && data !== null && m.type === 'stronginsight:imported' && typeof m.ok === 'boolean';
 }
 
-/** A well-formed import: the right type, a filename, and CSV text of a sane size. */
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function isBodyweightList(value: unknown): value is HandoffBodyweight[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= 20_000 &&
+    value.every(
+      (e: unknown) =>
+        typeof e === 'object' &&
+        e !== null &&
+        typeof (e as HandoffBodyweight).date === 'string' &&
+        DAY.test((e as HandoffBodyweight).date) &&
+        Number.isFinite((e as HandoffBodyweight).kg) &&
+        (e as HandoffBodyweight).kg > 0 &&
+        (e as HandoffBodyweight).kg < 700,
+    )
+  );
+}
+
+/** A well-formed import: the right type, a filename, CSV text of a sane size, and plausible weigh-ins if any. */
 export function isImportMessage(data: unknown): data is ImportMessage {
   if (typeof data !== 'object' || data === null) return false;
   const m = data as Partial<ImportMessage>;
@@ -64,6 +91,7 @@ export function isImportMessage(data: unknown): data is ImportMessage {
     typeof m.filename === 'string' &&
     typeof m.csv === 'string' &&
     m.csv.length > 0 &&
-    m.csv.length <= MAX_CSV_BYTES
+    m.csv.length <= MAX_CSV_BYTES &&
+    (m.bodyweight === undefined || isBodyweightList(m.bodyweight))
   );
 }

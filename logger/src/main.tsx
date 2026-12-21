@@ -10,3 +10,8 @@ createRoot(el).render(
     <App />
   </StrictMode>,
 );
+
+// Production only: in development a cached page would hide every edit.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => undefined));
+}

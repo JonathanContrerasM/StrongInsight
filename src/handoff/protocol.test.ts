@@ -20,6 +20,8 @@ describe('hand-off protocol', () => {
   it('accepts a well-formed import and nothing else', () => {
     const good = { type: 'stronginsight:import', version: 1, filename: 'a.csv', csv: 'title\nx' };
     expect(isImportMessage(good)).toBe(true);
+    expect(isImportMessage({ ...good, bodyweight: [] })).toBe(true);
+    expect(isImportMessage({ ...good, bodyweight: [{ date: '2026-01-05', kg: 81.4 }] })).toBe(true);
     for (const bad of [
       null,
       'stronginsight:import',
@@ -28,6 +30,10 @@ describe('hand-off protocol', () => {
       { ...good, csv: 42 },
       { ...good, filename: undefined },
       { ...good, csv: 'x'.repeat(MAX_CSV_BYTES + 1) },
+      { ...good, bodyweight: 'heavy' },
+      { ...good, bodyweight: [{ date: '2026-1-5', kg: 80 }] },
+      { ...good, bodyweight: [{ date: '2026-01-05', kg: -1 }] },
+      { ...good, bodyweight: [{ date: '2026-01-05', kg: '80' }] },
     ]) {
       expect(isImportMessage(bad), JSON.stringify(bad)?.slice(0, 60)).toBe(false);
     }

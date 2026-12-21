@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { emptySet, type LoggedSet, type WorkoutDoc } from '../model';
 import {
-  addExercise, addSet, cycleType, defaultTitle, finish, moveExercise, removeSet, reopen, startWorkout, toggleDone, updateSet,
+  addExercise, addSet, cycleType, defaultTitle, finish, moveExercise, removeSet, reopen, routineFromWorkout, startFromRoutine,
+  startWorkout, toggleDone, updateSet,
 } from './active';
 
 const at = new Date(2026, 0, 5, 18, 30);
@@ -77,5 +78,33 @@ describe('the workout in progress', () => {
     expect(doc).toMatchObject({ id: 'x', endedAt: saved.endedAt, source: 'import' });
     expect(doc.exercises[0]?.sets[0]?.reps).toBe(6);
     expect(saved.exercises[0]?.sets[0]?.reps).toBe(5); // the stored copy was not mutated
+  });
+
+  it('turns a finished workout into a routine and back into a fresh session', () => {
+    const saved: WorkoutDoc = {
+      id: 'x', title: 'Legs', startedAt: at.toISOString(), endedAt: null, notes: 'felt fine',
+      exercises: [
+        { name: 'Squat', notes: 'belt on', sets: [done(60, 5, 'warmup'), done(100, 5), done(100, 5)] },
+        { name: 'Leg Curl', notes: '', sets: [done(40, 12), done(40, 10, 'drop')] },
+      ],
+      source: 'logged', updatedAt: at.toISOString(),
+    };
+    const routine = routineFromWorkout('r1', saved, at);
+    // The plan keeps the shape and drops everything that was specific to that day.
+    expect(routine).toMatchObject({ id: 'r1', name: 'Legs' });
+    expect(routine.exercises).toEqual([
+      { name: 'Squat', notes: '', sets: ['warmup', 'normal', 'normal'] },
+      { name: 'Leg Curl', notes: '', sets: ['normal', 'drop'] },
+    ]);
+
+    const later = new Date(2026, 0, 12, 18);
+    const a = startFromRoutine('w2', later, routine);
+    expect(a).toMatchObject({ id: 'w2', title: 'Legs', startedAt: later.toISOString(), editing: null });
+    expect(a.exercises.map((e) => e.sets.map((s) => [s.type, s.weightKg, s.done]))).toEqual([
+      [['warmup', null, false], ['normal', null, false], ['normal', null, false]],
+      [['normal', null, false], ['drop', null, false]],
+    ]);
+    // A routine entry saved with no sets still opens with one row to type into.
+    expect(startFromRoutine('w3', later, { ...routine, exercises: [{ name: 'Plank', notes: '', sets: [] }] }).exercises[0]?.sets).toHaveLength(1);
   });
 });
