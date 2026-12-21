@@ -300,11 +300,13 @@ function BodyweightCard() {
       title="Bodyweight"
       subtitle="One entry per day. Pull ups, dips and push ups are counted as bodyweight plus any added load, so these make that load real."
     >
-      <form onSubmit={(e) => void add(e)} className="flex items-end gap-2">
-        <Field label="Date" className="flex-1">
+      {/* A grid with min-w-0 cells, not flex: iOS gives a date field a width of
+          its own that a flex row will not shrink, so it ran under the weight. */}
+      <form onSubmit={(e) => void add(e)} className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)_auto] items-end gap-2">
+        <Field label="Date" className="min-w-0">
           <Input type="date" value={date} max={toDateInput(new Date())} onChange={(e) => setDate(e.target.value)} />
         </Field>
-        <Field label={'Weight (' + unit + ')'} className="w-28">
+        <Field label={'Weight (' + unit + ')'} className="min-w-0">
           <Input inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} />
         </Field>
         <Button type="submit" variant="primary">

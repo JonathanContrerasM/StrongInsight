@@ -160,6 +160,16 @@ describe('SupabaseBackend', () => {
     expect(b.currentUser()?.id).toBe('u1');
   });
 
+  it('deletes every weigh-in and nothing else', async () => {
+    const h = harness([{ json: session(1) }]);
+    const b = h.make();
+    await b.signIn('a@b.c', 'secret1');
+    await b.deleteAllBodyweight();
+    expect(h.calls.slice(1).map((c) => c.method + ' ' + c.url)).toEqual([
+      'DELETE https://p.supabase.co/rest/v1/bodyweight?user_id=eq.u1',
+    ]);
+  });
+
   it('stops at the first refused delete and reports it', async () => {
     const h = harness([{ json: session(1) }, { json: null }, { status: 500, json: { message: 'boom' } }]);
     const b = h.make();
