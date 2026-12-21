@@ -69,12 +69,20 @@ describe('importing an export', () => {
     expect(back.report.source).toBe('hevy');
     expect(back.workouts).toHaveLength(parsed.workouts.length);
     expect(back.sets).toHaveLength(parsed.sets.length);
+    // Strong's 0 in a column a set does not use comes back blank. StrongInsight
+    // reads the two alike (its rules all test `reps === null || reps <= 0`).
     const key = (s: (typeof parsed.sets)[number]) =>
-      [s.date.getTime(), s.exerciseName, s.setKind, s.weightKg, s.reps, s.seconds, s.rpe].join('|');
+      [s.date.getTime(), s.exerciseName, s.setKind, s.reps ? s.weightKg : s.weightKg || null, s.reps || null, s.seconds || null, s.rpe].join('|');
     expect(back.sets.map(key).sort()).toEqual(parsed.sets.map(key).sort());
     expect(back.workouts.map((w) => [w.date.getTime(), w.durationSec])).toEqual(
       parsed.workouts.map((w) => [w.date.getTime(), w.durationSec]),
     );
+
+    // A plank arrives as a timed exercise, not as zero reps at zero kilos.
+    const plank = docs.flatMap((d) => d.exercises).find((e) => e.name === 'Plank');
+    expect(plank?.mode).toBe('time');
+    expect(plank?.sets[0]).toMatchObject({ weightKg: null, reps: null, distanceKm: null });
+    expect(plank?.sets[0]?.seconds).toBeGreaterThan(0);
 
     // The two things an imported Strong file cannot exercise: awkward notes and a set to failure.
     const one = structuredClone(docs[0]!);

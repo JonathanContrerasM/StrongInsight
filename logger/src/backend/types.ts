@@ -17,8 +17,17 @@ export interface Backend {
   signUp(email: string, password: string): Promise<{ needsConfirmation: boolean }>;
   signIn(email: string, password: string): Promise<void>;
   signOut(): Promise<void>;
-  /** Adopt a session delivered in the URL fragment by an email link. True when one was found. */
-  completeRedirect?(hash: string): Promise<boolean>;
+  /**
+   * Adopt a session delivered in the URL fragment by an email link. 'recovery'
+   * means it was a password-reset link: the user is signed in and must now
+   * choose a new password.
+   */
+  completeRedirect?(hash: string): Promise<'none' | 'signed-in' | 'recovery'>;
+  /** Email a password-reset link. Resolves the same way whether or not the address has an account. */
+  requestPasswordReset(email: string): Promise<void>;
+  updatePassword(password: string): Promise<void>;
+  /** Delete the account and everything stored under it. Irreversible. */
+  deleteAccount(): Promise<void>;
 
   getProfile(): Promise<Profile>;
   saveProfile(profile: Profile): Promise<void>;

@@ -8,7 +8,7 @@ import { useStore } from '../state/store';
 import { ExerciseRow } from './ExercisePicker';
 
 /** The library: what you have trained, what you defined, and the built-in catalogue. */
-export function Exercises() {
+export function Exercises({ onOpen }: { onOpen: (name: string) => void }) {
   const store = useStore();
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
@@ -96,7 +96,7 @@ export function Exercises() {
           {results.map((e) => (
             <div key={e.origin + e.name} className="flex items-center">
               <div className="min-w-0 flex-1">
-                <ExerciseRow entry={e} />
+                <ExerciseRow entry={e} onPick={() => onOpen(e.name)} />
               </div>
               {e.uses === 0 && customNames.has(nameKey(e.name)) && (
                 <Button

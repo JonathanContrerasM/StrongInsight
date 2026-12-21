@@ -183,23 +183,51 @@ export class SupabaseBackend implements Backend {
    * The email-confirmation link lands back here with the session in the URL
    * fragment. Returns true when one was found and adopted.
    */
-  async completeRedirect(hash: string): Promise<boolean> {
-    if (!hash.includes('access_token=')) return false;
+  async completeRedirect(hash: string): Promise<'none' | 'signed-in' | 'recovery'> {
+    if (!hash.includes('access_token=')) return 'none';
     const p = new URLSearchParams(hash.replace(/^#/, ''));
     const accessToken = p.get('access_token');
     const refreshToken = p.get('refresh_token');
-    if (!accessToken || !refreshToken) return false;
+    if (!accessToken || !refreshToken) return 'none';
     const res = await fetch(this.url + '/auth/v1/user', {
       headers: { apikey: this.key, Authorization: 'Bearer ' + accessToken },
     });
-    if (!res.ok) return false;
+    if (!res.ok) return 'none';
     const user = (await res.json()) as { id: string; email?: string };
-    return this.adopt({
+    const adopted = this.adopt({
       access_token: accessToken,
       refresh_token: refreshToken,
       expires_in: Number(p.get('expires_in') ?? 3600),
       user,
     });
+    if (!adopted) return 'none';
+    return p.get('type') === 'recovery' ? 'recovery' : 'signed-in';
+  }
+
+  async requestPasswordReset(email: string): Promise<void> {
+    const back = encodeURIComponent(location.origin + location.pathname);
+    const res = await this.auth('recover?redirect_to=' + back, { email });
+    if (!res.ok) throw await errorFrom(res);
+  }
+
+  async updatePassword(password: string): Promise<void> {
+    const token = await this.freshToken();
+    const res = await fetch(this.url + '/auth/v1/user', {
+      method: 'PUT',
+      headers: { apikey: this.key, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    });
+    if (!res.ok) throw await errorFrom(res);
+  }
+
+  /**
+   * The browser key cannot delete an account directly. `delete_account()` is a
+   * database function (see schema.sql) that removes the caller's own user row;
+   * every table hangs off that row with ON DELETE CASCADE, so the data goes too.
+   */
+  async deleteAccount(): Promise<void> {
+    await this.rest('POST', 'rpc/delete_account', {});
+    this.setSession(null);
   }
 
   private async freshToken(): Promise<string> {
@@ -319,15 +347,33 @@ export class SupabaseBackend implements Backend {
   }
 
   async listRoutines(): Promise<Routine[]> {
-    const res = await this.rest('GET', 'routines?select=id,name,exercises,updated_at&order=name.asc');
-    const rows = (await res.json()) as Array<{ id: string; name: string; exercises: Routine['exercises']; updated_at: string }>;
-    return rows.map((r) => ({ id: r.id, name: r.name, exercises: r.exercises, updatedAt: r.updated_at }));
+    // `*`, not a column list: a database whose schema predates `folder` still
+    // answers, and the routine simply has no folder.
+    const res = await this.rest('GET', 'routines?select=*&order=name.asc');
+    const rows = (await res.json()) as Array<{
+      id: string;
+      name: string;
+      folder?: string;
+      exercises: Routine['exercises'];
+      updated_at: string;
+    }>;
+    return rows.map((r) => ({ id: r.id, name: r.name, folder: r.folder ?? '', exercises: r.exercises, updatedAt: r.updated_at }));
   }
 
   async saveRoutine(routine: Routine): Promise<void> {
-    await this.upsert('routines', 'id', [
-      { id: routine.id, name: routine.name, exercises: routine.exercises, updated_at: routine.updatedAt },
-    ]);
+    const row = { id: routine.id, name: routine.name, exercises: routine.exercises, updated_at: routine.updatedAt };
+    const folder = routine.folder ?? '';
+    try {
+      await this.upsert('routines', 'id', [{ ...row, folder }]);
+    } catch (err) {
+      // The schema has not been run since folders were added. A routine without
+      // a folder loses nothing by being saved the old way; one with a folder
+      // must not have it dropped silently.
+      const missing = err instanceof BackendError && err.status === 400 && err.message.includes('folder');
+      if (!missing) throw err;
+      if (folder !== '') throw new BackendError('Folders need the latest database schema: run supabase/schema.sql again.', 400);
+      await this.upsert('routines', 'id', [row]);
+    }
   }
 
   async deleteRoutine(id: string): Promise<void> {

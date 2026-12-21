@@ -1,3 +1,4 @@
+import { del } from 'idb-keyval';
 import type { WorkoutDoc } from '../model';
 
 /**
@@ -31,6 +32,21 @@ export function writeOutbox(userId: string, docs: WorkoutDoc[]): void {
   } catch {
     /* storage full or blocked: the workout is still in memory for this visit */
   }
+}
+
+/**
+ * Remove what this device holds for an account: the in-progress workout, the
+ * outbox and the offline copy. Called when the account is deleted, so nothing
+ * of it lingers in the browser.
+ */
+export async function clearDeviceCopy(userId: string): Promise<void> {
+  try {
+    localStorage.removeItem(KEY + userId);
+    localStorage.removeItem('stronglog:active:' + userId);
+  } catch {
+    /* storage blocked */
+  }
+  await del('stronglog:cache:' + userId).catch(() => undefined);
 }
 
 /** `incoming` laid over `base` by id, oldest first. The later argument wins. */

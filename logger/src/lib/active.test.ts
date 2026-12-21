@@ -29,7 +29,7 @@ describe('the workout in progress', () => {
     let a = addExercise(startWorkout('w', at), 'Bench');
     a = updateSet(a, 0, 0, { weightKg: 80, reps: 5, rpe: 9, done: true, type: 'failure' });
     a = addSet(a, 0);
-    expect(a.exercises[0]?.sets[1]).toEqual({ type: 'normal', weightKg: 80, reps: 5, rpe: null, seconds: null, done: false });
+    expect(a.exercises[0]?.sets[1]).toEqual({ type: 'normal', weightKg: 80, reps: 5, rpe: null, seconds: null, distanceKm: null, done: false });
   });
 
   it('cycles the set type and fills a blank set from last time when ticked', () => {

@@ -21,16 +21,28 @@ configured.
 
 ## What it does today
 
-- Email and password accounts, with a profile (display name, kg or lb).
+- Email and password accounts, with a profile (display name, kg or lb), a
+  "forgot password" link, and a password change under Profile.
 - Import a Strong or Hevy export, or any one-row-per-set CSV through the column
   mapper. Importing the same file twice overwrites; it never doubles.
 - Log a workout: exercises from your own history, your custom ones, or a
   built-in catalogue of 776; sets with weight, reps, RPE and a type (normal,
   warm-up, drop, to failure); last session's numbers beside every set; notes.
   The session in progress is saved on the device at every keystroke.
-- History, with edit and delete.
+- Timed and distance exercises: a plank is logged in minutes and seconds, a run
+  in kilometres and time. The app guesses from the name and from how the lift
+  was logged before; "Options" on the exercise changes it.
+- Supersets: link an exercise with the one after it. The rest timer waits for
+  the last exercise of the round.
+- Records called as they happen: a heavier load, a better estimated 1RM, or
+  more reps at a load done before, by the same rules StrongInsight uses.
+- A plate calculator for barbell lifts and a warm-up ramp (bar, 40%, 60%, 80%)
+  added ahead of the working sets in one tap.
+- History, with edit (including the date and time) and delete.
+- A page per exercise: bests, a trend line and every session it appears in.
 - Routines: build one, or save a past workout as one, and start a session from
-  it. A routine holds the exercises and set layout, never the weights.
+  it. A routine holds the exercises, set layout (with set types and supersets)
+  and an optional folder, never the weights.
 - A rest timer that starts when a set is ticked (length set under Profile).
 - A bodyweight log, one entry per day, typed in or imported from Strong's
   measurements export (its second CSV). It travels with the hand-off, so
@@ -40,6 +52,11 @@ configured.
 - Installable: "Add to Home Screen" gives it an icon and a full-screen window.
 - One tap to StrongInsight: "Open in StrongInsight" opens it in a new tab with the
   whole history loaded. The same data can be downloaded as a CSV.
+- Your data is yours: "Download all my data" gives one JSON file with
+  everything in the account, and "Delete account" removes the account and all
+  of it, after you type your email address to confirm.
+- A privacy page (`#privacy`) that states what is stored and where. It is
+  written from what the code does; keep it true when the code changes.
 
 ## Setting up the backend
 
@@ -51,8 +68,14 @@ configured.
    rows.
 3. In Supabase, under Authentication, URL Configuration, set the Site URL to
    where StrongLog is served and add the same address (and
-   `http://localhost:5174`) to the redirect URLs. The email-confirmation link
-   returns there.
+   `http://localhost:5174`) to the redirect URLs. The email-confirmation and
+   password-reset links return there.
+4. Optional: set `VITE_OPERATOR_NAME` and `VITE_OPERATOR_CONTACT` so the
+   privacy page says who runs the site and how to reach them.
+
+Deleting an account calls `delete_account()`, a database function defined in
+the schema. If "Delete account" answers that the function cannot be found, the
+schema has not been run since that function was added.
 
 Deploying: a static Vite build. Set the project's root directory to `logger`,
 keep "include files outside the root directory" on (the build imports

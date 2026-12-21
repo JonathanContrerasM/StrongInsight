@@ -15,6 +15,7 @@ const KIND: Record<string, SetType> = { working: 'normal', warmup: 'warmup', dro
 
 export async function workoutsFromParse(parsed: ParseResult, userId: string, now: Date): Promise<WorkoutDoc[]> {
   const byWorkout = new Map<string, LoggedExercise[]>();
+  const hasReps = new WeakSet<LoggedExercise>();
   for (const s of parsed.sets) {
     let exercises = byWorkout.get(s.workoutId);
     if (!exercises) {
@@ -29,14 +30,27 @@ export async function workoutsFromParse(parsed: ParseResult, userId: string, now
       exercises.push(block);
     }
     if (s.notes && !block.notes.includes(s.notes)) block.notes = block.notes ? block.notes + '\n' + s.notes : s.notes;
+    // Strong writes 0, not blank, in the columns a set does not use: a plank is
+    // "0 kg x 0 reps, 35 s". Zero reps, time or distance is no measurement at
+    // all, and a zero load on a set without reps is the same placeholder. (A
+    // zero load WITH reps is kept as exported.)
+    const reps = s.reps !== null && s.reps > 0 ? s.reps : null;
+    const seconds = s.seconds !== null && s.seconds > 0 ? s.seconds : null;
+    const distanceKm = s.distanceRaw !== null && s.distanceRaw > 0 ? s.distanceRaw : null;
     block.sets.push({
       type: KIND[s.setKind] ?? 'normal',
-      weightKg: s.weightKg,
-      reps: s.reps,
+      weightKg: reps === null && s.weightKg === 0 ? null : s.weightKg,
+      reps,
       rpe: s.rpe,
-      seconds: s.seconds,
+      seconds,
+      distanceKm,
       done: true,
     });
+    // A block is timed or a distance when its sets say so and none of them has reps.
+    if (reps !== null) hasReps.add(block);
+    if (hasReps.has(block)) delete block.mode;
+    else if (distanceKm !== null) block.mode = 'distance';
+    else if (seconds !== null && block.mode !== 'distance') block.mode = 'time';
   }
 
   const stamp = now.toISOString();

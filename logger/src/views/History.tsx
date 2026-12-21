@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Badge, Button, Card, EmptyState, Notice } from '../../../src/ui/primitives';
 import { formatDuration } from '../../../src/format';
-import { durationSec, volumeKg, type SetType, type WorkoutDoc } from '../model';
+import { durationSec, supersetGroups, volumeKg, type SetType, type WorkoutDoc } from '../model';
 import { reopen, routineFromWorkout } from '../lib/active';
 import { newId } from '../lib/ids';
 import { clock, toUnit, weightText } from '../lib/units';
@@ -83,6 +83,7 @@ export function WorkoutDetail({ id, onBack, onEdit }: { id: string; onBack: () =
     );
   }
   const unit = store.profile.unit;
+  const groups = supersetGroups(w.exercises);
 
   const edit = () => {
     if (store.active && !window.confirm('A workout is in progress. Replace it with this one for editing?')) return;
@@ -124,15 +125,24 @@ export function WorkoutDetail({ id, onBack, onEdit }: { id: string; onBack: () =
       {error && <Notice tone="danger">{error}</Notice>}
 
       {w.exercises.map((e, i) => (
-        <Card key={i} title={e.name} subtitle={e.notes || undefined}>
+        <Card
+          key={i}
+          rail={groups[i] !== null}
+          title={e.name}
+          subtitle={
+            [groups[i] !== null ? 'Superset ' + String.fromCharCode(65 + (groups[i] as number)) : '', e.notes].filter(Boolean).join(' · ') ||
+            undefined
+          }
+        >
           <ol className="space-y-1">
             {e.sets.map((s, j) => (
               <li key={j} className="num flex items-baseline gap-3 text-sm">
                 <span className="w-5 text-right text-faint">{j + 1}</span>
                 <span className="text-ink">
-                  {s.reps === null && s.seconds !== null
-                    ? clock(s.seconds)
-                    : (s.weightKg === null ? '' : weightText(s.weightKg, unit) + ' ' + unit + ' × ') + (s.reps ?? '-')}
+                  {(s.distanceKm ?? null) !== null
+                    ? s.distanceKm + ' km' + (s.seconds !== null ? ' in ' + clock(s.seconds) : '')
+                    : (s.weightKg === null ? '' : weightText(s.weightKg, unit) + ' ' + unit + ' × ') +
+                      (s.reps === null && s.seconds !== null ? clock(s.seconds) : (s.reps ?? '-'))}
                 </span>
                 {s.rpe !== null && <span className="text-faint">RPE {s.rpe}</span>}
                 {TYPE_LABEL[s.type] && <span className="text-xs text-dim">{TYPE_LABEL[s.type]}</span>}

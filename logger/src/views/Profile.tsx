@@ -11,6 +11,7 @@ import { clock, fromUnit, parseNumber, weightText } from '../lib/units';
 import { ColumnMapper } from '../../../src/views/ColumnMapper';
 import { workoutsFromParse } from '../lib/convert';
 import { workoutsToCsv } from '../lib/export';
+import { clearDeviceCopy } from '../lib/offline';
 import { INSIGHT_URL, sendToInsight, type HandoffResult } from '../lib/handoff';
 import { downloadText } from '../../../src/ui/download';
 import { useStore } from '../state/store';
@@ -154,6 +155,139 @@ export function AnalyseCard() {
 }
 
 /**
+ * Everything about the account itself: a full copy of the data, the password,
+ * signing out, and deleting the lot. Deletion asks for the email address to be
+ * typed, because it cannot be undone and a mis-tap must not be enough.
+ */
+function AccountCard({ onPrivacy }: { onPrivacy: () => void }) {
+  const store = useStore();
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ tone: 'good' | 'danger'; text: string } | null>(null);
+
+  const exportAll = () => {
+    const data = {
+      format: 'stronglog-export',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      account: { email: store.user.email },
+      profile: store.profile,
+      workouts: store.workouts,
+      routines: store.routines,
+      exercises: store.custom,
+      bodyweight: store.bodyweight,
+    };
+    downloadText('stronglog-all-' + new Date().toISOString().slice(0, 10) + '.json', 'application/json', JSON.stringify(data, null, 2));
+  };
+
+  const changePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setNote(null);
+    try {
+      await backend.updatePassword(password);
+      setPassword('');
+      setNote({ tone: 'good', text: 'Password changed.' });
+    } catch (err) {
+      setNote({ tone: 'danger', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    setBusy(true);
+    setNote(null);
+    try {
+      const id = store.user.id;
+      await backend.deleteAccount();
+      await clearDeviceCopy(id);
+      // Nothing left to show: the sign-out the backend triggers takes over the screen.
+    } catch (err) {
+      setNote({ tone: 'danger', text: 'The account was not deleted: ' + (err instanceof Error ? err.message : String(err)) });
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card title="Account" subtitle={store.user.email}>
+      <div className="space-y-4">
+        {backend.mode === 'local' && <p className="text-sm text-dim">Local demo mode: this data lives in this browser only.</p>}
+        <div>
+          <Button onClick={exportAll}>Download all my data</Button>
+          <p className="mt-1.5 text-xs text-faint">
+            One file with your profile, every workout, routine, custom exercise and weigh-in.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => void backend.signOut()}>Sign out</Button>
+          <Button variant="ghost" onClick={onPrivacy}>
+            Privacy
+          </Button>
+        </div>
+
+        <form onSubmit={(e) => void changePassword(e)} className="flex items-end gap-2">
+          <Field label="New password" className="flex-1">
+            <Input
+              type="password"
+              autoComplete="new-password"
+              minLength={6}
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </Field>
+          <Button type="submit" disabled={busy || password.length < 6}>
+            Change
+          </Button>
+        </form>
+
+        {note && <Notice tone={note.tone}>{note.text}</Notice>}
+
+        <div className="border-t border-line pt-4">
+          {!deleting ? (
+            <Button variant="danger" onClick={() => setDeleting(true)}>
+              Delete account
+            </Button>
+          ) : (
+            <div className="space-y-3">
+              <Notice tone="danger" title="This cannot be undone">
+                Your account and everything in it will be removed: {store.workouts.length.toLocaleString('en-US')} workouts,{' '}
+                {store.routines.length} {store.routines.length === 1 ? 'routine' : 'routines'} and {store.bodyweight.length}{' '}
+                {store.bodyweight.length === 1 ? 'weigh-in' : 'weigh-ins'}. Download your data first if you want to keep
+                it. To confirm, type your email address, {store.user.email}, below.
+              </Notice>
+              <Field label="Your email address">
+                <Input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />
+              </Field>
+              <div className="flex gap-2">
+                <Button
+                  variant="danger"
+                  disabled={busy || confirm.trim().toLowerCase() !== store.user.email.toLowerCase()}
+                  onClick={() => void remove()}
+                >
+                  {busy ? 'Deleting...' : 'Delete everything'}
+                </Button>
+                <Button
+                  onClick={() => {
+                    setDeleting(false);
+                    setConfirm('');
+                  }}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+/**
  * Weigh-ins. They matter more than they look: a pull up or a dip is bodyweight
  * plus the belt, so without these StrongInsight has to assume a bodyweight.
  */
@@ -284,7 +418,7 @@ function BodyweightCard() {
   );
 }
 
-export function Profile() {
+export function Profile({ onPrivacy }: { onPrivacy: () => void }) {
   const store = useStore();
   const [name, setName] = useState(store.profile.displayName);
   const [error, setError] = useState<string | null>(null);
@@ -346,12 +480,7 @@ export function Profile() {
 
       <ImportCard />
 
-      <Card title="Account">
-        {backend.mode === 'local' && (
-          <p className="mb-3 text-sm text-dim">Local demo mode: this data lives in this browser only.</p>
-        )}
-        <Button onClick={() => void backend.signOut()}>Sign out</Button>
-      </Card>
+      <AccountCard onPrivacy={onPrivacy} />
     </div>
   );
 }

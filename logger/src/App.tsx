@@ -5,7 +5,9 @@ import { BrandMark } from '../../src/ui/BrandMark';
 import { ThemeControl } from '../../src/ui/ThemeControl';
 import { Button, Notice } from '../../src/ui/primitives';
 import { StoreProvider, useStore } from './state/store';
-import { Auth } from './views/Auth';
+import { Auth, SetPassword } from './views/Auth';
+import { ExerciseDetail } from './views/ExerciseDetail';
+import { Privacy } from './views/Privacy';
 import { Exercises } from './views/Exercises';
 import { History, WorkoutDetail } from './views/History';
 import { Logger } from './views/Logger';
@@ -28,7 +30,7 @@ type Route = { tab: Tab; detail: string | null };
 export function routeFromHash(hash: string): Route {
   const [head, detail] = hash.replace(/^#/, '').split('/');
   const tab = TABS.find((t) => t.id === head)?.id ?? 'log';
-  return { tab, detail: tab === 'history' && detail ? decodeURIComponent(detail) : null };
+  return { tab, detail: (tab === 'history' || tab === 'exercises') && detail ? decodeURIComponent(detail) : null };
 }
 
 function Icon({ tab }: { tab: Tab }) {
@@ -163,8 +165,13 @@ function Shell() {
               ) : (
                 <History onOpen={(id) => go('history', id)} />
               ))}
-            {route.tab === 'exercises' && <Exercises />}
-            {route.tab === 'profile' && <Profile />}
+            {route.tab === 'exercises' &&
+              (route.detail ? (
+                <ExerciseDetail name={route.detail} onBack={() => go('exercises')} onOpenWorkout={(id) => go('history', id)} />
+              ) : (
+                <Exercises onOpen={(name) => go('exercises', name)} />
+              ))}
+            {route.tab === 'profile' && <Profile onPrivacy={() => (location.hash = '#privacy')} />}
           </>
         )}
       </main>
@@ -205,29 +212,59 @@ export default function App() {
   const [user, setUser] = useState<User | null>(() => backend.currentUser());
   // An email-confirmation link lands here with the session in the URL fragment.
   const [resolving, setResolving] = useState(() => location.hash.includes('access_token='));
+  const [recovering, setRecovering] = useState(false);
+  const [privacy, setPrivacy] = useState(() => location.hash === '#privacy');
 
   useEffect(() => backend.onAuthChange(setUser), []);
   useEffect(() => {
     if (!resolving) return;
     const hash = location.hash;
     history.replaceState(null, '', location.pathname + location.search);
-    void (backend.completeRedirect?.(hash) ?? Promise.resolve(false)).finally(() => setResolving(false));
+    void (backend.completeRedirect?.(hash) ?? Promise.resolve('none' as const))
+      .then((outcome) => setRecovering(outcome === 'recovery'))
+      .finally(() => setResolving(false));
   }, [resolving]);
+  useEffect(() => {
+    const onHash = () => setPrivacy(location.hash === '#privacy');
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  const bar = (
+    <header className="border-b border-line">
+      <div className="mx-auto flex h-14 w-full max-w-2xl items-center gap-2.5 px-4">
+        <BrandMark />
+        <span className="text-sm font-bold tracking-[0.14em] text-ink">STRONGLOG</span>
+        <div className="ml-auto">
+          <ThemeControl size="sm" />
+        </div>
+      </div>
+    </header>
+  );
 
   if (resolving) return <p className="hud-label py-16 text-center">Signing you in...</p>;
+  // Readable signed in or out: it is what someone checks before creating an account.
+  if (privacy) {
+    return (
+      <div className="flex min-h-screen flex-col bg-canvas">
+        {bar}
+        <Privacy onBack={() => (location.hash = user ? '#profile' : '')} />
+      </div>
+    );
+  }
   if (!user) {
     return (
       <div className="flex min-h-screen flex-col bg-canvas">
-        <header className="border-b border-line">
-          <div className="mx-auto flex h-14 w-full max-w-2xl items-center gap-2.5 px-4">
-            <BrandMark />
-            <span className="text-sm font-bold tracking-[0.14em] text-ink">STRONGLOG</span>
-            <div className="ml-auto">
-              <ThemeControl size="sm" />
-            </div>
-          </div>
-        </header>
-        <Auth />
+        {bar}
+        <Auth onPrivacy={() => (location.hash = '#privacy')} />
+      </div>
+    );
+  }
+  if (recovering) {
+    return (
+      <div className="flex min-h-screen flex-col bg-canvas">
+        {bar}
+        <SetPassword onDone={() => setRecovering(false)} />
       </div>
     );
   }

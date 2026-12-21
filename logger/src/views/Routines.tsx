@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, Card, Field, Input, Notice } from '../../../src/ui/primitives';
-import type { Routine } from '../model';
+import { SET_TYPES, supersetGroups, type Routine, type SetType } from '../model';
+import { modeFor } from '../lib/library';
 import { startFromRoutine } from '../lib/active';
 import { newId } from '../lib/ids';
 import { useStore } from '../state/store';
@@ -14,6 +15,7 @@ import { ExercisePicker } from './ExercisePicker';
 function RoutineEditor({ initial, onClose }: { initial: Routine | null; onClose: () => void }) {
   const store = useStore();
   const [name, setName] = useState(initial?.name ?? '');
+  const [folder, setFolder] = useState(initial?.folder ?? '');
   const [exercises, setExercises] = useState<Routine['exercises']>(initial?.exercises ?? []);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -30,6 +32,18 @@ function RoutineEditor({ initial, onClose }: { initial: Routine | null; onClose:
         return { ...e, sets };
       }),
     );
+  /** Tapping a set chip steps it through normal, warm-up, drop set, to failure. */
+  const cycle = (i: number, j: number) =>
+    setExercises((list) =>
+      list.map((e, k) =>
+        k !== i
+          ? e
+          : { ...e, sets: e.sets.map((t, m) => (m === j ? (SET_TYPES[(SET_TYPES.indexOf(t) + 1) % SET_TYPES.length] as SetType) : t)) },
+      ),
+    );
+  const link = (i: number) => setExercises((list) => list.map((e, k) => (k === i ? { ...e, linkNext: !e.linkNext } : e)));
+  const groups = supersetGroups(exercises);
+  const folders = [...new Set(store.routines.map((r) => r.folder ?? '').filter(Boolean))].sort();
   const move = (i: number, by: -1 | 1) =>
     setExercises((list) => {
       const to = i + by;
@@ -46,7 +60,13 @@ function RoutineEditor({ initial, onClose }: { initial: Routine | null; onClose:
     setBusy(true);
     setError(null);
     try {
-      await store.saveRoutine({ id: initial?.id ?? newId(), name: name.trim(), exercises, updatedAt: new Date().toISOString() });
+      await store.saveRoutine({
+        id: initial?.id ?? newId(),
+        name: name.trim(),
+        folder: folder.trim(),
+        exercises,
+        updatedAt: new Date().toISOString(),
+      });
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -72,11 +92,22 @@ function RoutineEditor({ initial, onClose }: { initial: Routine | null; onClose:
           <Field label="Name">
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Push day, Legs A, ..." />
           </Field>
+          <Field label="Folder" hint="Optional. Routines with the same folder are listed together.">
+            <Input value={folder} onChange={(e) => setFolder(e.target.value)} list="routine-folders" placeholder="No folder" />
+            <datalist id="routine-folders">
+              {folders.map((f) => (
+                <option key={f} value={f} />
+              ))}
+            </datalist>
+          </Field>
           {error && <Notice tone="danger">{error}</Notice>}
           {exercises.map((e, i) => (
-            <Card key={i} padded={false}>
+            <Card key={i} padded={false} rail={groups[i] !== null}>
               <div className="flex items-center gap-2 px-3 py-2.5">
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{e.name}</span>
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
+                  {groups[i] !== null && <span className="hud-label mr-2 text-accent-ink">Superset {String.fromCharCode(65 + (groups[i] as number))}</span>}
+                  {e.name}
+                </span>
                 <Button variant="ghost" size="sm" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
                   ↑
                 </Button>
@@ -98,6 +129,28 @@ function RoutineEditor({ initial, onClose }: { initial: Routine | null; onClose:
                   Remove
                 </Button>
               </div>
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-line px-3 py-2">
+                {e.sets.map((t, j) => (
+                  <button
+                    key={j}
+                    type="button"
+                    title="Tap to change the set type"
+                    aria-label={'Set ' + (j + 1) + ' of ' + e.name + ': ' + t + '. Tap to change.'}
+                    onClick={() => cycle(i, j)}
+                    className={
+                      'num h-7 min-w-7 rounded-md border border-line px-1.5 text-xs font-semibold hover:bg-sunken ' +
+                      (t === 'warmup' ? 'text-warn' : t === 'drop' ? 'text-accent-ink' : t === 'failure' ? 'text-danger' : 'text-ink')
+                    }
+                  >
+                    {t === 'warmup' ? 'W' : t === 'drop' ? 'D' : t === 'failure' ? 'F' : e.sets.slice(0, j + 1).filter((x) => x !== 'warmup').length}
+                  </button>
+                ))}
+                {i < exercises.length - 1 && (
+                  <Button variant="ghost" size="sm" className="ml-auto" onClick={() => link(i)}>
+                    {e.linkNext ? 'Unlink from next' : 'Superset with next'}
+                  </Button>
+                )}
+              </div>
             </Card>
           ))}
           <Button className="w-full border-dashed py-2.5" onClick={() => setPicking(true)}>
@@ -109,7 +162,8 @@ function RoutineEditor({ initial, onClose }: { initial: Routine | null; onClose:
         <ExercisePicker
           onClose={() => setPicking(false)}
           onPick={(picked) => {
-            setExercises((l) => [...l, { name: picked, notes: '', sets: ['normal', 'normal', 'normal'] }]);
+            const mode = modeFor(store.workouts, picked);
+            setExercises((l) => [...l, { name: picked, notes: '', sets: ['normal', 'normal', 'normal'], ...(mode === 'reps' ? {} : { mode }) }]);
             setPicking(false);
           }}
         />
@@ -148,7 +202,10 @@ export function RoutineList() {
           save it as a routine.
         </p>
       )}
-      {store.routines.map((r) => (
+      {[...new Set(store.routines.map((r) => r.folder ?? ''))].sort().map((folderName) => (
+        <div key={folderName} className="space-y-3">
+          {folderName !== '' && <h3 className="px-1 text-sm font-semibold text-dim">{folderName}</h3>}
+          {store.routines.filter((r) => (r.folder ?? '') === folderName).map((r) => (
         <Card key={r.id}>
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
@@ -168,6 +225,8 @@ export function RoutineList() {
             </Button>
           </div>
         </Card>
+          ))}
+        </div>
       ))}
       {editing && <RoutineEditor initial={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </section>

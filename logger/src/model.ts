@@ -20,14 +20,28 @@ export type LoggedSet = {
   rpe: number | null;
   /** Held or timed work. */
   seconds: number | null;
+  /** Kilometres, for distance work. Absent on sets saved before distance existed: read it as null. */
+  distanceKm?: number | null;
   /** Ticked off while logging. Only ticked sets survive "Finish". */
   done: boolean;
 };
+
+/** What a set of this exercise is measured in: load and reps, time held, or distance covered. */
+export const EXERCISE_MODES = ['reps', 'time', 'distance'] as const;
+export type ExerciseMode = (typeof EXERCISE_MODES)[number];
 
 export type LoggedExercise = {
   name: string;
   notes: string;
   sets: LoggedSet[];
+  /** Absent means 'reps'. */
+  mode?: ExerciseMode;
+  /**
+   * Supersetted with the exercise that FOLLOWS it. A superset is a run of
+   * exercises linked this way, so reordering or removing one never leaves a
+   * dangling group number to repair.
+   */
+  linkNext?: boolean;
 };
 
 export type WorkoutDoc = {
@@ -60,7 +74,9 @@ export const DEFAULT_PROFILE: Profile = { displayName: '', unit: 'kg', restSecon
 export type Routine = {
   id: string;
   name: string;
-  exercises: Array<{ name: string; notes: string; sets: SetType[] }>;
+  exercises: Array<{ name: string; notes: string; sets: SetType[]; mode?: ExerciseMode; linkNext?: boolean }>;
+  /** '' = not in a folder. */
+  folder?: string;
   updatedAt: string;
 };
 
@@ -77,7 +93,7 @@ export type CustomExercise = {
 export type User = { id: string; email: string };
 
 export function emptySet(type: SetType = 'normal'): LoggedSet {
-  return { type, weightKg: null, reps: null, rpe: null, seconds: null, done: false };
+  return { type, weightKg: null, reps: null, rpe: null, seconds: null, distanceKm: null, done: false };
 }
 
 /** Sets that count: everything but warm-ups. */
@@ -98,4 +114,22 @@ export function durationSec(w: WorkoutDoc): number | null {
   if (!w.endedAt) return null;
   const d = (new Date(w.endedAt).getTime() - new Date(w.startedAt).getTime()) / 1000;
   return d > 0 ? d : null;
+}
+
+/**
+ * Which superset each exercise belongs to, numbered from 0 in order, or null
+ * for an exercise on its own. A link on the last exercise points at nothing and
+ * is ignored.
+ */
+export function supersetGroups(exercises: ReadonlyArray<{ linkNext?: boolean }>): Array<number | null> {
+  const out: Array<number | null> = exercises.map(() => null);
+  let group = -1;
+  for (let i = 0; i < exercises.length; i++) {
+    const linkedBefore = i > 0 && exercises[i - 1]?.linkNext === true;
+    const linkedAfter = exercises[i]?.linkNext === true && i < exercises.length - 1;
+    if (!linkedBefore && !linkedAfter) continue;
+    if (!linkedBefore) group++;
+    out[i] = group;
+  }
+  return out;
 }

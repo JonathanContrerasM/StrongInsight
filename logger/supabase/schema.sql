@@ -56,6 +56,24 @@ create table if not exists public.bodyweight (
   primary key (user_id, date)
 );
 
+alter table public.routines add column if not exists folder text not null default '';
+
+-- Account deletion. The browser key cannot remove a user, so this function does
+-- it for the caller and only for the caller: it deletes the row whose id is the
+-- signed-in user's own. Every table above references that row with ON DELETE
+-- CASCADE, so the user's data goes with it.
+create or replace function public.delete_account()
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  delete from auth.users where id = (select auth.uid());
+$$;
+
+revoke all on function public.delete_account() from public, anon;
+grant execute on function public.delete_account() to authenticated;
+
 alter table public.profiles  enable row level security;
 alter table public.routines   enable row level security;
 alter table public.bodyweight enable row level security;

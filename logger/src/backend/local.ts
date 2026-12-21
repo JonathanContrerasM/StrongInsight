@@ -1,4 +1,4 @@
-import { get, set } from 'idb-keyval';
+import { del, get, set } from 'idb-keyval';
 import {
   DEFAULT_PROFILE,
   type BodyweightEntry,
@@ -68,6 +68,19 @@ export class LocalBackend implements Backend {
   }
 
   async signOut(): Promise<void> {
+    this.setUser(null);
+  }
+
+  async requestPasswordReset(): Promise<void> {
+    /* nothing to reset: any password signs in here */
+  }
+
+  async updatePassword(): Promise<void> {
+    /* likewise */
+  }
+
+  async deleteAccount(): Promise<void> {
+    for (const name of ['profile', 'workouts', 'exercises', 'routines', 'bodyweight']) await del(this.key(name));
     this.setUser(null);
   }
 

@@ -109,9 +109,49 @@ describe('SupabaseBackend', () => {
   it('adopts the session an email-confirmation link carries in the URL fragment', async () => {
     const h = harness([{ json: { id: 'u9', email: 'n@b.c' } }]);
     const b = h.make();
-    expect(await b.completeRedirect('#history')).toBe(false);
-    expect(await b.completeRedirect('#access_token=AT&refresh_token=RT&expires_in=3600&type=signup')).toBe(true);
+    expect(await b.completeRedirect('#history')).toBe('none');
+    expect(await b.completeRedirect('#access_token=AT&refresh_token=RT&expires_in=3600&type=signup')).toBe('signed-in');
     expect(h.calls[0]?.headers.Authorization).toBe('Bearer AT');
     expect(b.currentUser()).toEqual({ id: 'u9', email: 'n@b.c' });
+  });
+
+  it('resets a password: asks for the email, recognises the link, then sets the new one', async () => {
+    const h = harness([{ json: {} }, { json: { id: 'u1', email: 'a@b.c' } }, { json: {} }]);
+    const b = h.make();
+    await b.requestPasswordReset('a@b.c');
+    expect(h.calls[0]).toMatchObject({ method: 'POST', body: { email: 'a@b.c' } });
+    expect(h.calls[0]?.url).toContain('/auth/v1/recover?redirect_to=');
+    expect(await b.completeRedirect('#access_token=AT&refresh_token=RT&expires_in=3600&type=recovery')).toBe('recovery');
+    await b.updatePassword('new-secret');
+    expect(h.calls[2]).toMatchObject({ url: 'https://p.supabase.co/auth/v1/user', method: 'PUT', body: { password: 'new-secret' } });
+    expect(h.calls[2]?.headers.Authorization).toBe('Bearer AT');
+  });
+
+  it('deletes the account through the database function and signs out', async () => {
+    const h = harness([{ json: session(1) }, { json: null }]);
+    const b = h.make();
+    await b.signIn('a@b.c', 'secret1');
+    await b.deleteAccount();
+    expect(h.calls[1]).toMatchObject({ url: 'https://p.supabase.co/rest/v1/rpc/delete_account', method: 'POST' });
+    expect(b.currentUser()).toBeNull();
+  });
+
+  it('keeps the account when the deletion is refused', async () => {
+    const h = harness([{ json: session(1) }, { status: 404, json: { message: 'Could not find the function public.delete_account' } }]);
+    const b = h.make();
+    await b.signIn('a@b.c', 'secret1');
+    await expect(b.deleteAccount()).rejects.toThrow('delete_account');
+    expect(b.currentUser()?.id).toBe('u1');
+  });
+
+  it('saves a routine on a database that predates folders, but never drops a folder silently', async () => {
+    const missing = { status: 400, json: { message: "Could not find the 'folder' column of 'routines' in the schema cache" } };
+    const h = harness([{ json: session(1) }, missing, { json: null }, missing]);
+    const b = h.make();
+    await b.signIn('a@b.c', 'secret1');
+    const routine = { id: 'r1', name: 'Push', exercises: [], updatedAt: '2026-01-01T00:00:00.000Z' };
+    await b.saveRoutine(routine);
+    expect(h.calls[2]?.body).toEqual([{ id: 'r1', name: 'Push', exercises: [], updated_at: '2026-01-01T00:00:00.000Z' }]);
+    await expect(b.saveRoutine({ ...routine, folder: 'Upper' })).rejects.toThrow('schema.sql');
   });
 });

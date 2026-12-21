@@ -1,4 +1,13 @@
-import { SET_TYPES, emptySet, type LoggedExercise, type LoggedSet, type Routine, type WorkoutDoc } from '../model';
+import {
+  SET_TYPES,
+  emptySet,
+  supersetGroups,
+  type ExerciseMode,
+  type LoggedExercise,
+  type LoggedSet,
+  type Routine,
+  type WorkoutDoc,
+} from '../model';
 
 /**
  * The workout being logged right now, and every change that can be made to it.
@@ -39,6 +48,8 @@ export function startFromRoutine(id: string, now: Date, routine: Routine): Activ
     exercises: routine.exercises.map((e) => ({
       name: e.name,
       notes: e.notes,
+      ...(e.mode ? { mode: e.mode } : {}),
+      ...(e.linkNext ? { linkNext: true } : {}),
       sets: (e.sets.length > 0 ? e.sets : (['normal'] as const)).map((type) => emptySet(type)),
     })),
     editing: null,
@@ -50,7 +61,13 @@ export function routineFromWorkout(id: string, doc: WorkoutDoc, now: Date): Rout
   return {
     id,
     name: doc.title,
-    exercises: doc.exercises.map((e) => ({ name: e.name, notes: '', sets: e.sets.map((s) => s.type) })),
+    exercises: doc.exercises.map((e) => ({
+      name: e.name,
+      notes: '',
+      sets: e.sets.map((s) => s.type),
+      ...(e.mode ? { mode: e.mode } : {}),
+      ...(e.linkNext ? { linkNext: true } : {}),
+    })),
     updatedAt: now.toISOString(),
   };
 }
@@ -74,13 +91,44 @@ function mapExercise(a: ActiveWorkout, index: number, fn: (e: LoggedExercise) =>
  * A new exercise opens with one empty set per set done last time (at least
  * one), so repeating a session is ticking rows rather than building them.
  */
-export function addExercise(a: ActiveWorkout, name: string, previous: readonly LoggedSet[] = []): ActiveWorkout {
+export function addExercise(
+  a: ActiveWorkout,
+  name: string,
+  previous: readonly LoggedSet[] = [],
+  mode: ExerciseMode = 'reps',
+): ActiveWorkout {
   const sets = previous.length > 0 ? previous.map((p) => emptySet(p.type)) : [emptySet()];
-  return { ...a, exercises: [...a.exercises, { name, notes: '', sets }] };
+  return { ...a, exercises: [...a.exercises, { name, notes: '', sets, ...(mode === 'reps' ? {} : { mode }) }] };
+}
+
+export function setMode(a: ActiveWorkout, index: number, mode: ExerciseMode): ActiveWorkout {
+  return mapExercise(a, index, (e) => ({ ...e, mode }));
+}
+
+/** Link or unlink an exercise with the one after it. */
+export function toggleSuperset(a: ActiveWorkout, index: number): ActiveWorkout {
+  if (index >= a.exercises.length - 1) return a;
+  return mapExercise(a, index, (e) => ({ ...e, linkNext: !e.linkNext }));
+}
+
+/**
+ * Warm-up sets placed ahead of an exercise's first working set. Existing
+ * warm-ups that nobody has ticked are replaced, so pressing the button twice
+ * does not stack them.
+ */
+export function insertWarmups(a: ActiveWorkout, index: number, warmups: ReadonlyArray<{ weightKg: number; reps: number }>): ActiveWorkout {
+  return mapExercise(a, index, (e) => ({
+    ...e,
+    sets: [
+      ...e.sets.filter((s) => s.type === 'warmup' && s.done),
+      ...warmups.map((w) => ({ ...emptySet('warmup'), weightKg: w.weightKg, reps: w.reps })),
+      ...e.sets.filter((s) => s.type !== 'warmup'),
+    ],
+  }));
 }
 
 export function removeExercise(a: ActiveWorkout, index: number): ActiveWorkout {
-  return { ...a, exercises: a.exercises.filter((_, i) => i !== index) };
+  return { ...a, exercises: keepLinked(a.exercises, a.exercises.map((_, i) => i !== index)) };
 }
 
 export function moveExercise(a: ActiveWorkout, index: number, by: -1 | 1): ActiveWorkout {
@@ -133,24 +181,58 @@ export function toggleDone(a: ActiveWorkout, index: number, setIndex: number, pr
   const s = a.exercises[index]?.sets[setIndex];
   if (!s) return a;
   if (s.done) return updateSet(a, index, setIndex, { done: false });
-  const blank = s.weightKg === null && s.reps === null && s.seconds === null;
+  const blank = s.weightKg === null && s.reps === null && s.seconds === null && (s.distanceKm ?? null) === null;
   return updateSet(a, index, setIndex, {
     done: true,
-    ...(blank && previous ? { weightKg: previous.weightKg, reps: previous.reps, seconds: previous.seconds } : {}),
+    ...(blank && previous
+      ? { weightKg: previous.weightKg, reps: previous.reps, seconds: previous.seconds, distanceKm: previous.distanceKm ?? null }
+      : {}),
   });
+}
+
+/**
+ * The exercises marked to keep, with supersets intact: two survivors stay
+ * linked only if they were in the same superset before. Without this, dropping
+ * the last exercise of a superset would link the one before it to whatever
+ * came next.
+ */
+export function keepLinked(exercises: readonly LoggedExercise[], keep: readonly boolean[]): LoggedExercise[] {
+  const groups = supersetGroups(exercises);
+  const kept = exercises.map((e, i) => ({ e, group: groups[i] ?? null })).filter((_, i) => keep[i]);
+  return kept.map(({ e, group }, k) => {
+    const { linkNext: _old, ...rest } = e;
+    return group !== null && kept[k + 1]?.group === group ? { ...rest, linkNext: true } : rest;
+  });
+}
+
+/**
+ * Last time's sets lined up with this session's: the nth warm-up beside the
+ * nth warm-up, the nth working set beside the nth working set. Position alone
+ * would put a working set's numbers beside a warm-up as soon as the two
+ * sessions warm up differently.
+ */
+export function alignPrevious(sets: readonly LoggedSet[], previous: readonly LoggedSet[]): Array<LoggedSet | undefined> {
+  const warm = previous.filter((p) => p.type === 'warmup');
+  const work = previous.filter((p) => p.type !== 'warmup');
+  let w = 0;
+  let k = 0;
+  return sets.map((s) => (s.type === 'warmup' ? warm[w++] : work[k++]));
 }
 
 /** What "Finish" would do: the document to save, and how many unticked sets it drops. */
 export function finish(a: ActiveWorkout, now: Date): { doc: WorkoutDoc; dropped: number; kept: number } {
   let dropped = 0;
   let kept = 0;
-  const exercises: LoggedExercise[] = [];
-  for (const e of a.exercises) {
-    const sets = e.sets.filter((s) => s.done);
+  const keep: boolean[] = [];
+  const trimmed = a.exercises.map((e) => {
+    // A ticked set with nothing in it records nothing: it goes the way of an unticked one.
+    const sets = e.sets.filter((s) => s.done && (s.reps !== null || s.seconds !== null || (s.distanceKm ?? null) !== null));
     dropped += e.sets.length - sets.length;
     kept += sets.length;
-    if (sets.length > 0) exercises.push({ ...e, notes: e.notes.trim(), sets });
-  }
+    keep.push(sets.length > 0);
+    return { ...e, notes: e.notes.trim(), sets };
+  });
+  const exercises = keepLinked(trimmed, keep);
   const stamp = now.toISOString();
   return {
     dropped,

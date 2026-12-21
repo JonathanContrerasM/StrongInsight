@@ -1,4 +1,4 @@
-import type { SetType, WorkoutDoc } from '../model';
+import { supersetGroups, type SetType, type WorkoutDoc } from '../model';
 
 /**
  * A history as a CSV in Hevy's column layout.
@@ -26,7 +26,9 @@ function cell(value: string | number | null): string {
 export function workoutsToCsv(workouts: readonly WorkoutDoc[]): string {
   const lines = [HEADER.map((h) => '"' + h + '"').join(',')];
   for (const w of workouts) {
-    for (const e of w.exercises) {
+    const groups = supersetGroups(w.exercises);
+    w.exercises.forEach((e, at) => {
+      const group = groups[at] ?? null;
       e.sets.forEach((s, i) => {
         lines.push(
           [
@@ -35,19 +37,19 @@ export function workoutsToCsv(workouts: readonly WorkoutDoc[]): string {
             cell(w.endedAt ?? w.startedAt),
             cell(w.notes),
             cell(e.name),
-            '',
+            cell(group),
             cell(e.notes),
             cell(i),
             cell(TYPE[s.type]),
             cell(s.weightKg),
             cell(s.reps),
-            '',
+            cell(s.distanceKm ?? null),
             cell(s.seconds),
             cell(s.rpe),
           ].join(','),
         );
       });
-    }
+    });
   }
   return lines.join('\n') + '\n';
 }

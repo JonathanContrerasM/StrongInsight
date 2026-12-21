@@ -1,7 +1,7 @@
 import type { Equipment, Muscle } from '../../../src/model/types';
 import { guessMeta } from '../../../src/meta/guessMeta';
 import { nameKey } from '../../../src/ingest/sources';
-import type { CustomExercise, LoggedSet, WorkoutDoc } from '../model';
+import type { CustomExercise, ExerciseMode, LoggedSet, WorkoutDoc } from '../model';
 import raw from '../data/catalogue.json';
 
 /**
@@ -104,4 +104,56 @@ export function previousSets(
     if (sets.length > 0) return sets;
   }
   return [];
+}
+
+/**
+ * How a lift is measured, before the user says otherwise: the way it was logged
+ * last time, and failing that what its name suggests (a plank is timed, a run
+ * is a distance).
+ */
+export function modeFor(workouts: readonly WorkoutDoc[], name: string): ExerciseMode {
+  const key = nameKey(name);
+  for (let i = workouts.length - 1; i >= 0; i--) {
+    const hit = (workouts[i] as WorkoutDoc).exercises.find((e) => nameKey(e.name) === key);
+    if (!hit) continue;
+    if (hit.mode) return hit.mode;
+    // Logged with reps: that settles it. A block with no reps and no mode says
+    // nothing (accounts imported before modes existed), so the name decides.
+    if (hit.sets.some((s) => (s.reps ?? 0) > 0)) return 'reps';
+    break;
+  }
+  const guess = guessMeta(name).loadType;
+  return guess === 'duration' ? 'time' : guess === 'distance' ? 'distance' : 'reps';
+}
+
+/** Every set of a lift before a given moment, oldest first: what a live record is judged against. */
+export function setsBefore(workouts: readonly WorkoutDoc[], name: string, before: string, excludeId?: string): LoggedSet[] {
+  const key = nameKey(name);
+  const out: LoggedSet[] = [];
+  for (const w of workouts) {
+    if (w.id === excludeId || w.startedAt >= before) continue;
+    for (const e of w.exercises) if (nameKey(e.name) === key) out.push(...e.sets);
+  }
+  return out;
+}
+
+export type ExerciseSession = { workoutId: string; title: string; startedAt: string; mode: ExerciseMode; sets: LoggedSet[] };
+
+/** Every session a lift appears in, newest first. */
+export function exerciseSessions(workouts: readonly WorkoutDoc[], name: string): ExerciseSession[] {
+  const key = nameKey(name);
+  const out: ExerciseSession[] = [];
+  for (let i = workouts.length - 1; i >= 0; i--) {
+    const w = workouts[i] as WorkoutDoc;
+    const blocks = w.exercises.filter((e) => nameKey(e.name) === key);
+    if (blocks.length === 0) continue;
+    out.push({
+      workoutId: w.id,
+      title: w.title,
+      startedAt: w.startedAt,
+      mode: blocks[0]?.mode ?? 'reps',
+      sets: blocks.flatMap((b) => b.sets),
+    });
+  }
+  return out;
 }

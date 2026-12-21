@@ -31,3 +31,12 @@ export function clock(totalSec: number): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return (h > 0 ? h + ':' + pad(m) : String(m)) + ':' + pad(s % 60);
 }
+
+/** "90", "1:30" or "1:02:03" as seconds. Null for anything else. */
+export function parseDuration(text: string): number | null {
+  const t = text.trim();
+  if (t === '') return null;
+  const parts = t.split(':');
+  if (parts.length > 3 || parts.some((p) => !/^\d+$/.test(p))) return null;
+  return parts.reduce((total, p) => total * 60 + Number(p), 0);
+}
