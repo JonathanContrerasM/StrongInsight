@@ -29,6 +29,8 @@ configured.
   warm-up, drop, to failure); last session's numbers beside every set; notes.
   The session in progress is saved on the device at every keystroke.
 - History, with edit and delete.
+- One tap to StrongInsight: "Open in StrongInsight" opens it in a new tab with the
+  whole history loaded. The same data can be downloaded as a CSV.
 
 ## Setting up the backend
 
@@ -45,6 +47,27 @@ configured.
 Deploying: a static Vite build. Set the project's root directory to `logger`,
 keep "include files outside the root directory" on (the build imports
 `../src`), and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY`.
+
+## The hand-off to StrongInsight
+
+StrongLog opens StrongInsight at `#receive` in a new tab. StrongInsight announces
+it is ready, StrongLog answers with the history as a CSV, and StrongInsight
+imports it as if the file had been dropped on the page. The data goes from one
+tab to the other with `postMessage`; no server is involved and StrongInsight
+still makes no network call. The message shapes live in
+`../src/handoff/protocol.ts`, which both apps import.
+
+Two settings connect a deployment, one on each side:
+
+| App | Setting | Value |
+|---|---|---|
+| StrongLog | `VITE_INSIGHT_URL` | Address of StrongInsight's `app.html` |
+| StrongInsight | `VITE_HANDOFF_ORIGINS` | Origin StrongLog is served from (comma-separated for several) |
+
+StrongInsight ignores a hand-off unless it comes from the window that opened it
+and from an origin on that list. With neither set, the local dev servers
+(`localhost:5173` and `localhost:5174`) find each other. If StrongInsight already
+holds a history, it asks before replacing it.
 
 ## How it is put together
 

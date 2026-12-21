@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parseWorkoutCsv } from '../../../src/ingest/sources';
 import { volumeKg, workingSets } from '../model';
 import { workoutsFromParse } from './convert';
+import { workoutsToCsv } from './export';
 import { importId } from './ids';
 import { buildLibrary, previousSets, searchLibrary } from './library';
 
@@ -60,5 +61,27 @@ describe('importing an export', () => {
     expect(previousSets(docs, 'Squat (Barbell)', first.startedAt)).toEqual([]);
     const prev = previousSets(docs, 'squat (barbell)', second.startedAt, second.id);
     expect(prev).toEqual(first.exercises.filter((e) => e.name === 'Squat (Barbell)').flatMap((e) => e.sets));
+  });
+
+  it('hands the history back out as a CSV StrongInsight reads to the same sets', async () => {
+    const docs = await workoutsFromParse(parsed, 'user-1', now);
+    const back = parseWorkoutCsv(workoutsToCsv(docs), { filename: 'stronglog.csv' });
+    expect(back.report.source).toBe('hevy');
+    expect(back.workouts).toHaveLength(parsed.workouts.length);
+    expect(back.sets).toHaveLength(parsed.sets.length);
+    const key = (s: (typeof parsed.sets)[number]) =>
+      [s.date.getTime(), s.exerciseName, s.setKind, s.weightKg, s.reps, s.seconds, s.rpe].join('|');
+    expect(back.sets.map(key).sort()).toEqual(parsed.sets.map(key).sort());
+    expect(back.workouts.map((w) => [w.date.getTime(), w.durationSec])).toEqual(
+      parsed.workouts.map((w) => [w.date.getTime(), w.durationSec]),
+    );
+
+    // The two things an imported Strong file cannot exercise: awkward notes and a set to failure.
+    const one = structuredClone(docs[0]!);
+    one.exercises[0]!.notes = 'felt "heavy",\nsecond line';
+    one.exercises[0]!.sets[0]!.type = 'failure';
+    const odd = parseWorkoutCsv(workoutsToCsv([one]), {});
+    expect(odd.report.failureSets).toBe(1);
+    expect(odd.sets.find((s) => s.notes.includes('heavy'))?.notes).toBe('felt "heavy",\nsecond line');
   });
 });

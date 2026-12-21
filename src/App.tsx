@@ -9,6 +9,7 @@ import { Improvements } from './views/Improvements';
 import { Compare } from './views/Compare';
 import { Recovery } from './views/Recovery';
 import { Recap } from './views/Recap';
+import { HandoffReceiver } from './handoff/Receiver';
 import { ExerciseDetail } from './views/ExerciseDetail';
 import { SessionList } from './views/SessionList';
 import { SessionDetail } from './views/SessionDetail';
@@ -265,6 +266,7 @@ function Shell() {
       </header>
 
       <main className="mx-auto w-full max-w-[100rem] flex-1 px-4 py-6 sm:px-6">
+        <HandoffReceiver onImported={() => select('dashboard')} />
         {(data.warnings.length > 0 || data.metaIndex.issues.length > 0) && (
           <div className="mb-5 space-y-3">
             {data.warnings.length > 0 && (

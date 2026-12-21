@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { MAX_CSV_BYTES, READY, allowedOrigins, isImportMessage, isReadyMessage, isResultMessage } from './protocol';
+
+describe('hand-off protocol', () => {
+  it('allows only the configured origins, plus localhost in development', () => {
+    expect(allowedOrigins(undefined, false)).toEqual([]);
+    expect(allowedOrigins('', true)).toEqual(['http://localhost:5174', 'http://127.0.0.1:5174']);
+    expect(allowedOrigins(' https://log.example.com/app , https://b.example:8443 ', false)).toEqual([
+      'https://log.example.com',
+      'https://b.example:8443',
+    ]);
+  });
+
+  it('drops anything that is not an http(s) origin', () => {
+    expect(allowedOrigins('*, javascript:alert(1), not a url, file:///c/x, https://ok.example', false)).toEqual([
+      'https://ok.example',
+    ]);
+  });
+
+  it('accepts a well-formed import and nothing else', () => {
+    const good = { type: 'stronginsight:import', version: 1, filename: 'a.csv', csv: 'title\nx' };
+    expect(isImportMessage(good)).toBe(true);
+    for (const bad of [
+      null,
+      'stronginsight:import',
+      { ...good, type: 'other' },
+      { ...good, csv: '' },
+      { ...good, csv: 42 },
+      { ...good, filename: undefined },
+      { ...good, csv: 'x'.repeat(MAX_CSV_BYTES + 1) },
+    ]) {
+      expect(isImportMessage(bad), JSON.stringify(bad)?.slice(0, 60)).toBe(false);
+    }
+  });
+
+  it('recognises its own ready and result messages', () => {
+    expect(isReadyMessage(READY)).toBe(true);
+    expect(isReadyMessage({ type: 'stronginsight:import' })).toBe(false);
+    expect(isResultMessage({ type: 'stronginsight:imported', ok: true, workouts: 3, message: '' })).toBe(true);
+    expect(isResultMessage({ type: 'stronginsight:imported' })).toBe(false);
+  });
+});

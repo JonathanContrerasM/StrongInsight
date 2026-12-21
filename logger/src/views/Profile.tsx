@@ -7,6 +7,9 @@ import { CsvDropzone } from '../../../src/ui/CsvDropzone';
 import { Button, Card, Field, Input, Notice, SegmentedControl } from '../../../src/ui/primitives';
 import { ColumnMapper } from '../../../src/views/ColumnMapper';
 import { workoutsFromParse } from '../lib/convert';
+import { workoutsToCsv } from '../lib/export';
+import { INSIGHT_URL, sendToInsight, type HandoffResult } from '../lib/handoff';
+import { downloadText } from '../../../src/ui/download';
 import { useStore } from '../state/store';
 
 type Pending = { text: string; filename: string; peek: HeaderPeek };
@@ -97,6 +100,56 @@ function ImportCard() {
   );
 }
 
+/**
+ * The way out: the whole history, to StrongInsight in one tap or to a file.
+ * Exported for the History tab too, where people look for it first.
+ */
+export function AnalyseCard() {
+  const store = useStore();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<HandoffResult | null>(null);
+  const count = store.workouts.length;
+  const filename = 'stronglog-' + new Date().toISOString().slice(0, 10) + '.csv';
+
+  const open = () => {
+    setBusy(true);
+    setResult(null);
+    // No await before window.open inside sendToInsight: the tab must open in the click itself.
+    void sendToInsight(workoutsToCsv(store.workouts), filename).then((r) => {
+      setResult(r);
+      setBusy(false);
+    });
+  };
+
+  return (
+    <Card
+      rail
+      title="Analyse in StrongInsight"
+      subtitle="Opens StrongInsight in a new tab with your whole history loaded. It goes from this tab straight to that one; StrongInsight keeps it in the browser and sends it nowhere."
+    >
+      <div className="flex flex-wrap gap-2">
+        <Button variant="primary" disabled={busy || count === 0} onClick={open}>
+          {busy ? 'Waiting for StrongInsight...' : 'Open in StrongInsight'}
+        </Button>
+        <Button disabled={count === 0} onClick={() => downloadText(filename, 'text/csv', workoutsToCsv(store.workouts))}>
+          Download CSV
+        </Button>
+      </div>
+      {count === 0 && <p className="mt-2 text-xs text-faint">Log or import a workout first.</p>}
+      {result && (
+        <div className="mt-3">
+          <Notice tone={result.ok ? 'good' : 'danger'} title={result.ok ? 'Handed over' : 'That did not go through'}>
+            {result.ok && result.workouts > 0
+              ? result.workouts.toLocaleString('en-US') + ' workouts are now open in the StrongInsight tab.'
+              : result.message}
+          </Notice>
+        </div>
+      )}
+      <p className="mt-3 text-xs text-faint">Target: {new URL(INSIGHT_URL).origin}</p>
+    </Card>
+  );
+}
+
 export function Profile() {
   const store = useStore();
   const [name, setName] = useState(store.profile.displayName);
@@ -142,6 +195,8 @@ export function Profile() {
           {error && <Notice tone="danger">{error}</Notice>}
         </div>
       </Card>
+
+      <AnalyseCard />
 
       <ImportCard />
 
