@@ -163,8 +163,8 @@ cap. Cycles and dangling targets produce non-throwing warnings. **No `derive/` f
 `src/handoff/`: when this app is opened at `#receive` by another window, it posts a
 "ready" message to its opener, accepts one CSV back, and imports it through the same
 `importCsv` a dropped file uses. A message is honoured only if it comes from the opener
-*and* from an origin listed in the `VITE_HANDOFF_ORIGINS` build setting (plus the local
-dev address in development). This is `postMessage` between two tabs, not a network call,
+*and* from an allowed origin: the deployed StrongLog, anything listed in the
+`VITE_HANDOFF_ORIGINS` build setting, and the local dev address in development. This is `postMessage` between two tabs, not a network call,
 so `src/network.test.ts` is unaffected and the no-backend property holds.
 
 ## Layout

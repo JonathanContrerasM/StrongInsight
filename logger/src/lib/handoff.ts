@@ -1,4 +1,5 @@
 import {
+  DEPLOYED_INSIGHT_URL,
   RECEIVE_HASH,
   isReadyMessage,
   isResultMessage,
@@ -12,9 +13,13 @@ import {
  * Must be called straight from a click, or the browser blocks the new tab. The
  * CSV goes tab to tab with `postMessage`, addressed to StrongInsight's origin
  * and nothing else; it does not travel through any server.
+ *
+ * The address: the build setting if there is one, else the local dev server in
+ * development and the deployed StrongInsight in a production build.
  */
 export const INSIGHT_URL =
-  (import.meta.env.VITE_INSIGHT_URL as string | undefined) ?? 'http://localhost:5173/app.html';
+  (import.meta.env.VITE_INSIGHT_URL as string | undefined) ||
+  (import.meta.env.DEV ? 'http://localhost:5173/app.html' : DEPLOYED_INSIGHT_URL);
 
 const READY_TIMEOUT_MS = 20_000;
 const RESULT_TIMEOUT_MS = 60_000;

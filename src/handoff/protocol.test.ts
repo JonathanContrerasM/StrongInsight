@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { MAX_CSV_BYTES, READY, allowedOrigins, isImportMessage, isReadyMessage, isResultMessage } from './protocol';
 
 describe('hand-off protocol', () => {
-  it('allows only the configured origins, plus localhost in development', () => {
-    expect(allowedOrigins(undefined, false)).toEqual([]);
-    expect(allowedOrigins('', true)).toEqual(['http://localhost:5174', 'http://127.0.0.1:5174']);
+  it('allows the deployed StrongLog and the configured origins, plus localhost in development', () => {
+    expect(allowedOrigins(undefined, false)).toEqual(['https://strong-logger.vercel.app']);
+    expect(allowedOrigins('', true)).toEqual(['https://strong-logger.vercel.app', 'http://localhost:5174', 'http://127.0.0.1:5174']);
     expect(allowedOrigins(' https://log.example.com/app , https://b.example:8443 ', false)).toEqual([
+      'https://strong-logger.vercel.app',
       'https://log.example.com',
       'https://b.example:8443',
     ]);
@@ -13,6 +14,7 @@ describe('hand-off protocol', () => {
 
   it('drops anything that is not an http(s) origin', () => {
     expect(allowedOrigins('*, javascript:alert(1), not a url, file:///c/x, https://ok.example', false)).toEqual([
+      'https://strong-logger.vercel.app',
       'https://ok.example',
     ]);
   });
