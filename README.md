@@ -3,7 +3,9 @@
 [![CI](https://github.com/JonathanContrerasM/StrongInsight/actions/workflows/ci.yml/badge.svg)](https://github.com/JonathanContrerasM/StrongInsight/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Local-first analysis of a [Strong](https://www.strong.app/) workout-tracker CSV export.
+Local-first analysis of a workout-tracker CSV export: [Strong](https://www.strong.app/),
+[Hevy](https://www.hevyapp.com/), or any one-row-per-set CSV once you say which column is which.
+Several exports can be merged into one history.
 Everything runs in the browser; nothing is uploaded and there is no backend.
 
 Drop your export onto the page and it becomes a queryable model of every set you have logged:
@@ -66,7 +68,8 @@ rather than folded into an average.
 | | |
 |---|---|
 | **Dashboard** | Volume, sessions, sets and consistency; a records rail with PRs per month, where an exercise's first session sets none; current and longest streak of weeks with two or more sessions; a training calendar with three states rather than two; how often each movement group is trained and how long since; the recovered split; volume over time stacked by muscle or pattern; balance plotted as log2 of the ratio; a muscle heatmap that defaults to row-relative. |
-| **Improvements** | Ranked findings across consistency, progression, and neglect and balance — each with its z-score, each gated. A plateau is tested as a claim, not assumed from a slope near zero; what is going well is listed too, through the same gate. Three counters in the open: patterns tested, suppressed as too weak, and tested-and-fine. |
+| **Improvements** | Every lift trained in the last 12 weeks, called as going backwards, stalled or progressing only when the change beats session-to-session noise, each with a concrete next step (the reps to chase, the next plate, or a week off). Then weekly hard sets per muscle over twelve weeks against the 10–20 guide band, and under that the gated long-run patterns: consistency, records, neglect and balance, with the counters in the open. → [Lift status](docs/analysis.md#lift-status-what-to-do-next-not-just-what-happened) |
+| **Recap** | The header's date range on one 1080×1350 card (sessions, volume, records, streak, most-trained lifts, heaviest set, biggest gain), saved as PNG or SVG in the browser; and the app's conclusions as a text summary to paste into an AI assistant. Neither is sent anywhere. |
 | **Exercises** | Every lift in a sortable table, and behind any row the full history: estimated 1RM, per-session heaviest load and volume as two facets, every record it ever set, strength as a multiple of bodyweight once one is recorded, a load/rep density map, and the set-position profile. |
 | **Sessions** | Every workout, newest first, tagged with what it actually trained — one tag or several, judged from its own working sets rather than from the recovered split; behind any row (or any calendar day) the session as logged: every exercise in order, every set with its effective load, reps, e1RM, and RPE, rest and notes where they were recorded. |
 | **Recovery** | What to train today (push / pull / legs / core, judged by their main movers); a front and back body map coloured by how fatigued each muscle is (hard sets, effort and time since each session, decaying faster for small muscles), with a ready-in estimate per muscle and a +24/48/72 h forecast; hard sets per muscle this week against a 10–20 guide band; and six weeks of fatigue history that marks every session started while a muscle was still fatigued. An export more than a week old is shown as it stood right after its last session, and the view says so. → [The Recovery tab](docs/analysis.md#the-recovery-tab-fatigue-is-a-model-said-out-loud) |
@@ -139,7 +142,7 @@ src/
   charts/   scale, colour, ChartFrame + HoverLayer, parts  -- no domain knowledge
   viz/      the charts themselves: derive output -> chart primitives
   views/    Dashboard, Improvements, ExerciseList, ExerciseDetail, Compare,
-            TaggingTray, Import, Settings
+            Recap, TaggingTray, Import, Settings
   landing/  the marketing page at /
 ```
 
@@ -148,7 +151,7 @@ import from `src/meta/**` or `src/store/**`, or every keystroke in the tagging t
 6,517 rows. And **`derive/` is pure**: every function is a plain `(sets, metaIndex) => T` with no
 React and no IO, which is what makes all of it trivially testable.
 
-**517 tests across 34 files** on a fresh clone. The suites measured from the personal export skip automatically when
+**580 tests across 38 files** on a fresh clone. The suites measured from the personal export skip automatically when
 it is absent, so a fresh clone is green. CI runs `typecheck`, `test` and `build` on every push and
 pull request, on a clean checkout — a green badge means a fresh clone is green too.
 

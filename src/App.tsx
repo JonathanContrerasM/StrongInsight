@@ -8,6 +8,7 @@ import { Dashboard } from './views/Dashboard';
 import { Improvements } from './views/Improvements';
 import { Compare } from './views/Compare';
 import { Recovery } from './views/Recovery';
+import { Recap } from './views/Recap';
 import { ExerciseDetail } from './views/ExerciseDetail';
 import { SessionList } from './views/SessionList';
 import { SessionDetail } from './views/SessionDetail';
@@ -34,7 +35,7 @@ import {
  * The tabs the date range applies to. Import, the tray, Compare and Settings read the whole corpus,
  * and so does Recovery: it is about now, and needs the weeks before each recent session.
  */
-const SCOPED_TABS: ReadonlySet<Tab> = new Set<Tab>(['dashboard', 'improvements', 'exercises', 'sessions']);
+const SCOPED_TABS: ReadonlySet<Tab> = new Set<Tab>(['dashboard', 'improvements', 'exercises', 'sessions', 'recap']);
 
 function Shell() {
   const data = useWorkoutData();
@@ -307,6 +308,7 @@ function Shell() {
         {activeTab === 'improvements' && <Improvements onSelectExercise={openExercise} />}
         {activeTab === 'recovery' && <Recovery onGoToTray={() => select('tray')} />}
         {activeTab === 'compare' && <Compare />}
+        {activeTab === 'recap' && <Recap />}
         {activeTab === 'exercises' &&
           (route.detail ? (
             <ExerciseDetail

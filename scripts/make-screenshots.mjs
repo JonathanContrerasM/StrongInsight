@@ -327,7 +327,7 @@ async function main() {
     await scrollToSection('Volume');
     await shoot('dashboard-charts', theme);
 
-    await go('#improvements', hasText('What the data supports'));
+    await go('#improvements', hasText('Your lifts, right now'));
     await shoot('improvements', theme);
 
     await go('#exercises/' + encodeURIComponent('Squat (Barbell)'), `document.querySelectorAll('svg').length > 6`);

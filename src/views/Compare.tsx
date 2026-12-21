@@ -8,7 +8,8 @@ import {
   setCompareImport,
   useComparePerson,
 } from '../store/comparePerson';
-import { parseCsv, type ParseResult } from '../ingest/parseCsv';
+import type { ParseResult } from '../ingest/parseCsv';
+import { parseWorkoutCsv as parseCsv } from '../ingest/sources';
 import { emptyReport } from '../ingest/report';
 import { buildMetaIndex } from '../meta/metaIndex';
 import { guessMeta } from '../meta/guessMeta';
@@ -241,7 +242,7 @@ export function Compare() {
         <CsvDropzone
           onFile={(f) => void readFile(f)}
           compact
-          title={their?.import ? their.import.filename : "Drop the other person's Strong CSV here"}
+          title={their?.import ? their.import.filename : "Drop the other person's Strong or Hevy CSV here"}
           subtitle={
             their?.import
               ? 'Saved on this device, so it is still here next time. Drop another file to replace it.'

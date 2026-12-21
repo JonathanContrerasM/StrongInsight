@@ -157,7 +157,7 @@ function Hero() {
             <span className="text-accent-ink">read properly.</span>
           </h1>
           <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-dim sm:text-lg">
-            StrongInsight turns a Strong CSV export into the analysis the app itself never shows
+            StrongInsight turns a Strong or Hevy export into the analysis the app itself never shows
             you &mdash; real volume with bodyweight counted, the training split it can recover from
             sessions that are all just called &ldquo;Evening Workout&rdquo;, weaknesses that have
             to survive a significance test before you ever see them, and which muscles are actually
@@ -581,8 +581,8 @@ function GetStarted() {
       <div className="mx-auto mt-8 grid max-w-4xl gap-3 sm:grid-cols-3">
         <Step
           n="01"
-          title="Export from Strong"
-          body="Settings, then Export Data. Strong emails you a CSV."
+          title="Export from Strong or Hevy"
+          body="Settings, then Export Data. Either app hands you a CSV."
         />
         <Step
           n="02"

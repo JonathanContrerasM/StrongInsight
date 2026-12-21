@@ -42,12 +42,27 @@ export const settingsSchema = z.object({
   bodyFigure: z.enum(['male', 'female']).default('male'),
 });
 
+export const genericMappingSchema = z.object({
+  date: z.string().min(1),
+  exercise: z.string().min(1),
+  weight: z.string().optional(),
+  reps: z.string().optional(),
+  workout: z.string().optional(),
+  setType: z.string().optional(),
+  rpe: z.string().optional(),
+  notes: z.string().optional(),
+  seconds: z.string().optional(),
+  unitColumn: z.string().optional(),
+  dateOrder: z.enum(['dmy', 'mdy']).default('dmy'),
+});
+
 export const rawImportSchema = z.object({
   text: z.string(),
   importedAt: z.number().finite(),
   filename: z.string(),
   // Older records predate the per-import unit stamp.
   unit: weightUnit.default('kg'),
+  mapping: genericMappingSchema.optional(),
 });
 
 export const rawArchiveSchema = z.array(rawImportSchema);
@@ -158,10 +173,14 @@ export function readRawImport(
   return safeRead<RawImport | null>(key, rawImportSchema.nullable(), value, null, warnings);
 }
 
-export function readRawArchive(value: unknown, warnings: ValidationWarning[]): RawImport[] {
+export function readRawArchive(
+  value: unknown,
+  warnings: ValidationWarning[],
+  key = 'raw:archive',
+): RawImport[] {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) {
-    warnings.push({ key: 'raw:archive', message: 'expected an array; ignored' });
+    warnings.push({ key, message: 'expected an array; ignored' });
     return [];
   }
   const out: RawImport[] = [];

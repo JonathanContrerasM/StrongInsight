@@ -72,7 +72,7 @@ function text(): string {
 describe('the Import tab', () => {
   it('shows only the landing before anything is imported', async () => {
     await mount(<Import />);
-    expect(text()).toContain('Drop your Strong CSV export here');
+    expect(text()).toContain('Drop your Strong or Hevy export here');
     expect(text()).not.toContain('Your bodyweight');
     expect(text()).not.toContain('Import report');
   });
@@ -109,4 +109,54 @@ describe('the Import tab', () => {
     expect(text()).not.toContain('Import weight CSV');
     expect(text()).toContain('Units and week');
   });
+
+  it('merges a second export in, lists both files, and removes it again', async () => {
+    await mount(
+      <Loaded text={CSV}>
+        <Import />
+      </Loaded>,
+    );
+    const before = api?.sets.length ?? 0;
+    expect(text()).toContain('What this history is built from');
+    expect(text()).toContain('mine.csv');
+
+    const hevy = [
+      '"title","start_time","end_time","description","exercise_title","superset_id","exercise_notes","set_index","set_type","weight_kg","reps","distance_km","duration_seconds","rpe"',
+      '"Push","Oct 28, 2026, 6:04 PM","Oct 28, 2026, 7:06 PM","","Bench Press (Barbell)",,"",0,"normal",80,5,,,',
+      '"Push","Oct 28, 2026, 6:04 PM","Oct 28, 2026, 7:06 PM","","Bench Press (Barbell)",,"",1,"failure",80,3,,,',
+    ].join('\n');
+    await act(async () => api?.importCsv(hevy, 'hevy.csv', { mode: 'add' }));
+
+    expect(api?.sets.length).toBe(before + 2);
+    expect(api?.extras).toHaveLength(1);
+    expect(text()).toContain('hevy.csv');
+    expect(text()).toContain('Hevy');
+    // The history now runs to the Hevy session, three years past the sample.
+    expect(api?.report.dateRange?.to.getFullYear()).toBe(2026);
+
+    await act(async () => api?.removeExtra(0));
+    expect(api?.sets.length).toBe(before);
+    expect(text()).not.toContain('hevy.csv');
+  });
+
+  it('asks which column is which for a file it does not recognise, then imports it', async () => {
+    await mount(<Capture><Import /></Capture>);
+    const csv = 'Day,Lift,Kg,Reps\n14/03/2025,Deadlift,140,5\n14/03/2025,Deadlift,150,3';
+    await expect(api?.importCsv(csv, 'log.csv')).rejects.toThrow(/not a Strong or Hevy export/);
+    expect(api?.current).toBeNull();
+
+    await act(async () =>
+      api?.importCsv(csv, 'log.csv', {
+        mapping: { date: 'Day', exercise: 'Lift', weight: 'Kg', reps: 'Reps', dateOrder: 'dmy' },
+      }),
+    );
+    expect(api?.sets).toHaveLength(2);
+    expect(api?.current?.mapping?.exercise).toBe('Lift');
+    expect(text()).toContain('Mapped CSV');
+  });
 });
+
+function Capture({ children }: { children: React.ReactNode }) {
+  api = useWorkoutData();
+  return <>{children}</>;
+}

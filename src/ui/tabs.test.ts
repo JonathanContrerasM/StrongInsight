@@ -27,6 +27,7 @@ const DISABLED_WITHOUT_DATA: Tab[] = [
   'sessions',
   'recovery',
   'compare',
+  'recap',
   'tray',
 ];
 const ALWAYS_ENABLED: Tab[] = ['import', 'settings'];
