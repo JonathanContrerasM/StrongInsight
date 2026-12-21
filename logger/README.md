@@ -53,8 +53,11 @@ configured.
 - One tap to StrongInsight: "Open in StrongInsight" opens it in a new tab with the
   whole history loaded. The same data can be downloaded as a CSV.
 - Your data is yours: "Download all my data" gives one JSON file with
-  everything in the account, and "Delete account" removes the account and all
-  of it, after you type your email address to confirm.
+  everything in the account. Under Profile, a folded "Danger zone" holds the two
+  irreversible actions, each behind a confirmation dialog that has to be typed
+  into: "Delete all my data" empties the account and keeps it (type "delete my
+  data"), and "Delete account" removes the account and all of it (type your
+  email address).
 - A privacy page (`#privacy`) that states what is stored and where. It is
   written from what the code does; keep it true when the code changes.
 

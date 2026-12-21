@@ -80,8 +80,12 @@ export class LocalBackend implements Backend {
   }
 
   async deleteAccount(): Promise<void> {
-    for (const name of ['profile', 'workouts', 'exercises', 'routines', 'bodyweight']) await del(this.key(name));
+    await this.deleteAllData();
     this.setUser(null);
+  }
+
+  async deleteAllData(): Promise<void> {
+    for (const name of ['profile', 'workouts', 'exercises', 'routines', 'bodyweight']) await del(this.key(name));
   }
 
   async getProfile(): Promise<Profile> {

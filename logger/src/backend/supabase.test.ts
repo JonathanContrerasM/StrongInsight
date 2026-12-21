@@ -144,6 +144,31 @@ describe('SupabaseBackend', () => {
     expect(b.currentUser()?.id).toBe('u1');
   });
 
+  it('deletes every row the user owns, table by table, and keeps the account signed in', async () => {
+    const h = harness([{ json: session(1) }]);
+    const b = h.make();
+    await b.signIn('a@b.c', 'secret1');
+    await b.deleteAllData();
+    expect(h.calls.slice(1).map((c) => c.method + ' ' + c.url)).toEqual([
+      'DELETE https://p.supabase.co/rest/v1/workouts?user_id=eq.u1',
+      'DELETE https://p.supabase.co/rest/v1/routines?user_id=eq.u1',
+      'DELETE https://p.supabase.co/rest/v1/exercises?user_id=eq.u1',
+      'DELETE https://p.supabase.co/rest/v1/bodyweight?user_id=eq.u1',
+      'DELETE https://p.supabase.co/rest/v1/profiles?id=eq.u1',
+    ]);
+    expect(h.calls[1]?.headers.Authorization).toBe('Bearer access-1');
+    expect(b.currentUser()?.id).toBe('u1');
+  });
+
+  it('stops at the first refused delete and reports it', async () => {
+    const h = harness([{ json: session(1) }, { json: null }, { status: 500, json: { message: 'boom' } }]);
+    const b = h.make();
+    await b.signIn('a@b.c', 'secret1');
+    await expect(b.deleteAllData()).rejects.toThrow('boom');
+    expect(h.calls).toHaveLength(3);
+    await expect(h.make().deleteAllData()).resolves.toBeUndefined();
+  });
+
   it('saves a routine on a database that predates folders, but never drops a folder silently', async () => {
     const missing = { status: 400, json: { message: "Could not find the 'folder' column of 'routines' in the schema cache" } };
     const h = harness([{ json: session(1) }, missing, { json: null }, missing]);
