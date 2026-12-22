@@ -222,7 +222,7 @@ function Hero() {
         <div className="mt-6 grid grid-cols-2 gap-2 lg:grid-cols-4">
           <Tile label="Network calls in src/" value="0" tone="accent" hint="there is no backend" />
           <Tile label="Runtime dependencies" value="5" hint="no charting library" />
-          <Tile label="Tests" value="641" hint="across 43 files" />
+          <Tile label="Tests" value="642" hint="across 43 files" />
           <Tile label="Charts" value="22" hint="hand-rolled, no chart library" />
         </div>
       </div>
@@ -605,7 +605,7 @@ const STACK = [
   { label: 'Charts', value: '22', hint: 'hand-rolled, no charting library' },
   { label: 'Styling', value: 'Tailwind v4', hint: 'semantic tokens, no hex in src/' },
   { label: 'Storage', value: 'IndexedDB', hint: 'Zod-validated, degrades rather than throws' },
-  { label: 'Tests', value: '641', hint: 'across 43 files, green in CI on every push' },
+  { label: 'Tests', value: '642', hint: 'across 43 files, green in CI on every push' },
 ];
 
 const DOC_LINKS: [string, string][] = [
