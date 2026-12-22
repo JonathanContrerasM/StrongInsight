@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import { useCollapsed } from './collapse';
 
 /**
@@ -375,6 +375,55 @@ const CONTROL_BASE =
 
 export function Input({ className = '', ...rest }: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input className={CONTROL_BASE + ' ' + className} {...rest} />;
+}
+
+/**
+ * A text box for filtering a list, with a clear button once there is something
+ * to clear. `onChange` gets the text, not the event: every caller wants the text.
+ *
+ * `className` goes on the wrapper, as with Select, so a width sizes the whole
+ * control. The wrapper is a flex box, not a block: an input is inline, and an
+ * inline box inside a block leaves a few pixels of line gap under it.
+ */
+export function SearchInput({
+  value,
+  onChange,
+  className = '',
+  inputClassName = '',
+  ...rest
+}: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & {
+  value: string;
+  onChange: (value: string) => void;
+  inputClassName?: string;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  return (
+    <span className={'relative flex w-full ' + className}>
+      <input
+        ref={ref}
+        className={CONTROL_BASE + ' ' + inputClassName + (value ? ' pr-8' : '')}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        {...rest}
+      />
+      {value !== '' && (
+        <button
+          type="button"
+          aria-label="Clear"
+          title="Clear"
+          onClick={() => {
+            onChange('');
+            ref.current?.focus();
+          }}
+          className="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-dim transition-colors hover:bg-sunken hover:text-ink"
+        >
+          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
+            <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </button>
+      )}
+    </span>
+  );
 }
 
 export function Select({

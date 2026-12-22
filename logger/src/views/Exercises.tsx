@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { EQUIPMENT, MUSCLES, type Equipment, type Muscle } from '../../../src/model/types';
 import { guessMeta } from '../../../src/meta/guessMeta';
 import { nameKey } from '../../../src/ingest/sources';
-import { Button, Card, Field, Input, Notice, Select } from '../../../src/ui/primitives';
+import { Button, Card, Field, Input, Notice, SearchInput, Select } from '../../../src/ui/primitives';
+import { useRemembered } from '../../../src/ui/remember';
 import { searchLibrary } from '../lib/library';
 import { useStore } from '../state/store';
 import { ExerciseRow } from './ExercisePicker';
@@ -10,7 +11,8 @@ import { ExerciseRow } from './ExercisePicker';
 /** The library: what you have trained, what you defined, and the built-in catalogue. */
 export function Exercises({ onOpen }: { onOpen: (name: string) => void }) {
   const store = useStore();
-  const [query, setQuery] = useState('');
+  // Remembered while the page is open: back from an exercise, the search is still there.
+  const [query, setQuery] = useRemembered('exercises.query', '');
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [equipment, setEquipment] = useState<Equipment>('unknown');
@@ -50,7 +52,7 @@ export function Exercises({ onOpen }: { onOpen: (name: string) => void }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
-        <Input placeholder="Search exercises" value={query} onChange={(e) => setQuery(e.target.value)} className="py-2" />
+        <SearchInput placeholder="Search exercises" value={query} onChange={setQuery} inputClassName="py-2" />
         <Button onClick={() => setAdding((v) => !v)}>{adding ? 'Close' : 'New'}</Button>
       </div>
 

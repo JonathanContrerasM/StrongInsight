@@ -5,6 +5,7 @@ import { BrandMark } from '../../src/ui/BrandMark';
 import { ThemeControl } from '../../src/ui/ThemeControl';
 import { Button, Notice } from '../../src/ui/primitives';
 import { StoreProvider, useStore } from './state/store';
+import { forgetRemembered } from '../../src/ui/remember';
 import { Auth, SetPassword } from './views/Auth';
 import { ExerciseDetail } from './views/ExerciseDetail';
 import { Privacy } from './views/Privacy';
@@ -238,7 +239,15 @@ export default function App() {
       .finally(() => setSeeded(true));
   }, [seeded]);
 
-  useEffect(() => backend.onAuthChange(setUser), []);
+  useEffect(
+    () =>
+      backend.onAuthChange((next) => {
+        // One account's search terms are not the next one's.
+        forgetRemembered();
+        setUser(next);
+      }),
+    [],
+  );
   useEffect(() => {
     if (!resolving) return;
     const hash = location.hash;
