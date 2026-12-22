@@ -54,6 +54,7 @@ const BROWSERS = [
   '/Applications/Chromium.app/Contents/MacOS/Chromium',
   '/usr/bin/chromium',
   '/usr/bin/google-chrome',
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
 ].filter(Boolean);
 
 const children = [];
@@ -62,12 +63,18 @@ const temp = mkdtempSync(join(tmpdir(), 'stronginsight-shots-'));
 function cleanup() {
   for (const c of children) {
     try {
-      process.kill(-c.pid, 'SIGKILL');
+      // Windows has no process groups to signal: taskkill takes the tree instead.
+      if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(c.pid), '/T', '/F'], { stdio: 'ignore' });
+      else process.kill(-c.pid, 'SIGKILL');
     } catch {
       /* already gone */
     }
   }
-  rmSync(temp, { recursive: true, force: true });
+  try {
+    rmSync(temp, { recursive: true, force: true });
+  } catch {
+    /* a browser still letting go of its profile; the OS temp folder is cleaned anyway */
+  }
 }
 process.on('exit', cleanup);
 process.on('SIGINT', () => process.exit(130));
@@ -183,10 +190,11 @@ async function connect(wsUrl) {
 
 async function main() {
   console.log('building...');
-  const build = spawnSync('npm', ['run', 'build'], { cwd: ROOT, stdio: 'inherit' });
+  // One string through the shell: on Windows `npm` is a .cmd file, which cannot be spawned directly.
+  const build = spawnSync('npm run build', { cwd: ROOT, stdio: 'inherit', shell: true });
   if (build.status !== 0) throw new Error('build failed');
 
-  start('npx', ['vite', 'preview', '--port', String(PREVIEW_PORT), '--strictPort', '--host', '127.0.0.1']);
+  start(process.execPath, [join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PREVIEW_PORT), '--strictPort', '--host', '127.0.0.1']);
   await until('vite preview', async () => (await fetch(BASE + '/app.html')).ok);
 
   const browser = BROWSERS.find((p) => existsSync(p));

@@ -22,10 +22,16 @@ import { APP, Arrow, Claim, FeatureRow, Shot, Step } from './parts';
 
 const GITHUB = 'https://github.com/JonathanContrerasM/StrongInsight';
 const DOCS = GITHUB + '/blob/main/';
+/**
+ * Where the logging companion lives. A fact about a deployment, so it comes from
+ * the build; without it the links go to its README, which is true everywhere.
+ */
+const STRONGLOG = (import.meta.env.VITE_STRONGLOG_URL as string | undefined) || DOCS + 'logger/README.md';
 
 const NAV = [
   { href: '#why', label: 'Why' },
   { href: '#tour', label: 'Features' },
+  { href: '#log', label: 'Logging' },
   { href: '#privacy', label: 'Privacy' },
   { href: '#stack', label: 'Under the hood' },
 ];
@@ -39,6 +45,7 @@ export function Landing() {
         <Hero />
         <Why />
         <Tour />
+        <Logging />
         <Privacy />
         <Stack />
         <GetStarted />
@@ -157,8 +164,8 @@ function Hero() {
             <span className="text-accent-ink">read properly.</span>
           </h1>
           <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-dim sm:text-lg">
-            StrongInsight turns a Strong or Hevy export into the analysis the app itself never shows
-            you &mdash; real volume with bodyweight counted, the training split it can recover from
+            StrongInsight turns a Strong or Hevy export, or any one-row-per-set CSV, into the
+            analysis the app itself never shows you &mdash; real volume with bodyweight counted, the training split it can recover from
             sessions that are all just called &ldquo;Evening Workout&rdquo;, weaknesses that have
             to survive a significance test before you ever see them, and which muscles are actually
             ready to train today.
@@ -215,7 +222,7 @@ function Hero() {
         <div className="mt-6 grid grid-cols-2 gap-2 lg:grid-cols-4">
           <Tile label="Network calls in src/" value="0" tone="accent" hint="there is no backend" />
           <Tile label="Runtime dependencies" value="5" hint="no charting library" />
-          <Tile label="Tests" value="517" hint="across 34 files" />
+          <Tile label="Tests" value="626" hint="across 40 files" />
           <Tile label="Charts" value="22" hint="hand-rolled, no chart library" />
         </div>
       </div>
@@ -267,7 +274,7 @@ function Why() {
 function Tour() {
   return (
     <Section id="tour">
-      <Heading eyebrow="The app" title="Six places to look" />
+      <Heading eyebrow="The app" title="Seven places to look" />
 
       <div className="mt-12 space-y-16 sm:space-y-24">
         <FeatureRow
@@ -303,9 +310,9 @@ function Tour() {
         <FeatureRow
           flip
           eyebrow="Improvements"
-          title="A weakness engine that can say nothing"
+          title="Each lift, and what to do about it"
           href={APP + '#improvements'}
-          cta="See how it gates"
+          cta="See your lifts"
           shot={
             <Shot
               src="/shots/improvements-light.png"
@@ -317,15 +324,17 @@ function Tour() {
           }
         >
           <p>
-            Findings across consistency, progression, and neglect and balance &mdash; each ranked,
-            each carrying its z-score. A weekly frequency decline from 2.04 to 1.86 sessions looks
-            real and is not. It gets suppressed, and a test asserts that it stays suppressed.
+            Every lift trained in the last twelve weeks is called as going backwards, stalled or
+            progressing &mdash; but only when the change is larger than that lift&rsquo;s own
+            session-to-session noise. The rest are listed as not called, and counted, rather than
+            given a verdict they have not earned. Each call comes with a next step: the reps to
+            chase, the next plate, or a lighter week.
           </p>
           <p>
-            Three counters sit in the open: patterns tested, suppressed as too weak, and
-            tested-and-fine. Findings that are facts rather than inferences &mdash; a lift genuinely
-            untouched for 119 days &mdash; bypass the gate explicitly, so the gate cannot quietly
-            become decorative.
+            Below that, weekly hard sets per muscle against the 10&ndash;20 commonly cited for
+            growth, and the long-run patterns in consistency, records and balance. Those have to
+            survive a significance gate: a weekly frequency decline from 2.04 to 1.86 sessions
+            looks real and is not, so it is suppressed, and a test asserts that it stays that way.
           </p>
         </FeatureRow>
 
@@ -447,10 +456,11 @@ function Tour() {
           }
         >
           <p>
-            Drop the CSV and you get a report, not a spinner: row counts, the warm-up and drop-set
-            split, every unrecognised token with its verbatim value and file line number, and the
-            traps found in your own data. Localised headers are handled through an alias table, so a
-            German or English export parses with no code change.
+            Drop a Strong or Hevy export and you get a report, not a spinner: row counts, the
+            warm-up and drop-set split, every unrecognised token with its verbatim value and file
+            line number, and the traps found in your own data. Any other one-row-per-set CSV works
+            once you say which column is which, and several exports merge into one history, so
+            switching apps does not cut yours in two.
           </p>
           <p>
             Exercise metadata starts as a guess from the name, and anything unconfirmed renders with
@@ -459,6 +469,62 @@ function Tour() {
             highest-set-count first.
           </p>
         </FeatureRow>
+
+        <div className="mx-auto max-w-3xl text-center">
+          <SectionLabel>Recap</SectionLabel>
+          <h3 className="mt-2 text-xl font-bold tracking-tight text-ink">Take the summary with you</h3>
+          <p className="mt-3 text-sm leading-relaxed text-dim">
+            Any date range becomes one card &mdash; sessions, volume, records, streak, heaviest set
+            &mdash; saved as an image in the browser. The same conclusions come as plain text to
+            paste into an AI assistant, if you want a second opinion. Neither is sent anywhere by
+            the app.
+          </p>
+          <div className="mt-4">
+            <LinkButton href={APP + '#recap'} size="sm">
+              Open the recap
+              <Arrow />
+            </LinkButton>
+          </div>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+const LOG_STEPS: [string, string, string][] = [
+  ['01', 'Log the session', 'Weight and reps, timed and distance work, supersets, a rest timer, last time beside every set. It keeps working without signal.'],
+  ['02', 'Keep it in your account', 'Routines, bodyweight and every workout, with a full export and a delete button. Import your Strong or Hevy history to start.'],
+  ['03', 'Open it here', 'One tap opens StrongInsight in a new tab with the whole history loaded. Nothing to export, nothing to drop.'],
+];
+
+/**
+ * The companion app. The wording is careful on purpose: StrongLog HAS accounts
+ * and a database, and this page's whole claim is that StrongInsight does not.
+ * Both statements have to stay true side by side.
+ */
+function Logging() {
+  return (
+    <Section id="log" className="border-t border-line">
+      <Heading eyebrow="StrongLog" title="No tracker yet? Log with the companion app">
+        StrongLog is a separate app for writing workouts down. It has accounts and a database,
+        because a log has to follow you from phone to laptop. StrongInsight still has neither: the
+        history is handed from one browser tab to the other, and this app uploads it nowhere.
+      </Heading>
+
+      <div className="mx-auto mt-8 grid max-w-4xl gap-3 sm:grid-cols-3">
+        {LOG_STEPS.map(([n, title, body]) => (
+          <Step key={n} n={n} title={title} body={body} />
+        ))}
+      </div>
+
+      <div className="mt-8 text-center">
+        <LinkButton href={STRONGLOG} variant="primary">
+          Open StrongLog
+          <Arrow />
+        </LinkButton>
+        <p className="mt-4 text-xs text-faint">
+          It has a demo with a made-up training history. No account needed to look around.
+        </p>
       </div>
     </Section>
   );
@@ -477,6 +543,10 @@ const PRIVACY: [string, string][] = [
   [
     'A second person’s data is stored the same way yours is.',
     'Their export, name and bodyweight go into the same local database, are never uploaded, and are deleted by Forget or by Reset everything.',
+  ],
+  [
+    'A history from StrongLog arrives tab to tab.',
+    'StrongLog opens this app and passes the data inside your browser. It is accepted only from the tab that opened it and only from an address on an allowlist, and it asks before replacing what you already have.',
   ],
   [
     'Reset everything means everything.',
@@ -535,7 +605,7 @@ const STACK = [
   { label: 'Charts', value: '22', hint: 'hand-rolled, no charting library' },
   { label: 'Styling', value: 'Tailwind v4', hint: 'semantic tokens, no hex in src/' },
   { label: 'Storage', value: 'IndexedDB', hint: 'Zod-validated, degrades rather than throws' },
-  { label: 'Tests', value: '517', hint: 'across 34 files, green in CI on every push' },
+  { label: 'Tests', value: '626', hint: 'across 40 files, green in CI on every push' },
 ];
 
 const DOC_LINKS: [string, string][] = [

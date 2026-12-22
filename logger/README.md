@@ -59,6 +59,10 @@ configured.
   weigh-ins"), "Delete all my data" empties the account and keeps it (type "delete my
   data"), and "Delete account" removes the account and all of it (type your
   email address).
+- A welcome pop-up on a first visit that explains the two apps and what happens
+  to the data, and a demo: "Try the demo" opens a made-up eight weeks of
+  training with no account and no database (it runs on the in-browser stand-in
+  even when Supabase is configured). Exiting removes it.
 - A privacy page (`#privacy`) that states what is stored and where. It is
   written from what the code does; keep it true when the code changes.
 

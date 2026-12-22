@@ -25,7 +25,15 @@ export class LocalBackend implements Backend {
   private user: User | null = null;
   private listeners = new Set<(user: User | null) => void>();
 
-  constructor() {
+  /**
+   * `fixedUser` is the demo account: already signed in, and never written to
+   * the stored sign-in, so trying the demo does not disturb a real local user.
+   */
+  constructor(private readonly fixedUser: User | null = null) {
+    if (fixedUser) {
+      this.user = fixedUser;
+      return;
+    }
     try {
       const raw = localStorage.getItem(USER_KEY);
       if (raw) this.user = JSON.parse(raw) as User;
@@ -50,7 +58,9 @@ export class LocalBackend implements Backend {
 
   private setUser(user: User | null): void {
     this.user = user;
-    if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
+    if (this.fixedUser) {
+      /* nothing stored: the demo account lasts as long as the demo flag */
+    } else if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
     else localStorage.removeItem(USER_KEY);
     for (const l of this.listeners) l(user);
   }
