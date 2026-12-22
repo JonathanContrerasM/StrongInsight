@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { backend, exitDemo, isDemo } from '../backend';
-import { MIN_PASSWORD } from '../backend/types';
+import { MIN_PASSWORD, type Passkey } from '../backend/types';
+import { PasskeyCancelled } from '../lib/webauthn';
 import type { GenericMapping, WeightUnit } from '../../../src/model/types';
 import { NeedsMappingError, type HeaderPeek } from '../../../src/ingest/parseGenericCsv';
 import { parseWorkoutCsv } from '../../../src/ingest/sources';
@@ -252,9 +253,116 @@ function RealAccountCard({ onPrivacy }: { onPrivacy: () => void }) {
 
         {note && <Notice tone={note.tone}>{note.text}</Notice>}
 
+        {backend.passkeysSupported?.() === true && <Passkeys />}
+
         <DangerZone onDownload={exportAll} />
       </div>
     </Card>
+  );
+}
+
+/**
+ * Passkeys for this account: add one on this device, see the ones that exist,
+ * remove one. The password keeps working whatever happens here.
+ */
+function Passkeys() {
+  const [list, setList] = useState<Passkey[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ tone: 'good' | 'danger'; text: string } | null>(null);
+  /** The passkey whose removal is waiting for a second tap. */
+  const [removing, setRemoving] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    backend.listPasskeys?.().then(
+      (rows) => live && setList(rows),
+      // Not being able to list them (offline, say) must not get in the way of the rest of the page.
+      () => live && setList([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true);
+    setNote(null);
+    try {
+      await work();
+    } catch (err) {
+      if (!(err instanceof PasskeyCancelled)) setNote({ tone: 'danger', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const add = () =>
+    run(async () => {
+      const made = await backend.addPasskey!();
+      setList((rows) => [...(rows ?? []), made]);
+      setNote({ tone: 'good', text: 'Passkey added. Next time, choose "Sign in with a passkey" on the sign-in screen.' });
+    });
+
+  const remove = (id: string) =>
+    run(async () => {
+      await backend.removePasskey!(id);
+      setList((rows) => (rows ?? []).filter((p) => p.id !== id));
+      setRemoving(null);
+    });
+
+  const day = (iso: string) => toDateInput(new Date(iso));
+
+  return (
+    <div className="border-t border-line pt-4">
+      <p className="hud-label">Passkeys</p>
+      <p className="mt-1.5 text-xs text-faint">
+        Sign in with Face ID, your fingerprint or your device PIN instead of typing the password. Your password keeps
+        working, and is how you get in on a new device.
+      </p>
+      {list && list.length > 0 && (
+        <ul className="mt-3 divide-y divide-line">
+          {list.map((p) => (
+            <li key={p.id} className="flex items-center gap-3 py-2 text-sm">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-ink">{p.name}</span>
+                <span className="block text-xs text-faint">
+                  Added {day(p.createdAt)}
+                  {p.lastUsedAt ? ', last used ' + day(p.lastUsedAt) : ', not used yet'}
+                </span>
+              </span>
+              {removing === p.id ? (
+                <>
+                  <Button variant="ghost" disabled={busy} onClick={() => setRemoving(null)}>
+                    Keep
+                  </Button>
+                  <Button disabled={busy} onClick={() => void remove(p.id)}>
+                    Remove
+                  </Button>
+                </>
+              ) : (
+                <Button variant="ghost" disabled={busy} onClick={() => setRemoving(p.id)}>
+                  Remove
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <Button className="mt-3" disabled={busy || list === null} onClick={() => void add()}>
+        {busy ? 'One moment...' : 'Add a passkey on this device'}
+      </Button>
+      {removing && (
+        <p className="mt-2 text-xs text-faint">
+          Removing it here stops it from signing in. The entry in your phone's or browser's password manager stays until
+          you delete it there.
+        </p>
+      )}
+      {note && (
+        <div className="mt-3">
+          <Notice tone={note.tone}>{note.text}</Notice>
+        </div>
+      )}
+    </div>
   );
 }
 

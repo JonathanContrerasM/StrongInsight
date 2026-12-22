@@ -45,6 +45,10 @@ export function Privacy({ onBack }: { onBack: () => void }) {
             <p>Only what you enter, and only to show it back to you:</p>
             <ul className="list-disc space-y-1 pl-5">
               <li>Your email address and a password, to sign you in. The password is stored hashed; nobody can read it.</li>
+              <li>
+                If you add a passkey: its public half, so the server can check that it is you. The secret half never
+                leaves your device, and your face or fingerprint is checked by the device itself, not sent anywhere.
+              </li>
               <li>Your profile: a display name if you give one, your weight unit and rest-timer setting.</li>
               <li>Your workouts: date and time, exercises, sets, weights, reps, notes.</li>
               <li>Your routines, the exercises you define, and your bodyweight entries.</li>

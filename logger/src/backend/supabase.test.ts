@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { WorkoutDoc } from '../model';
 import { SupabaseBackend } from './supabase';
+import { PasskeyCancelled } from '../lib/webauthn';
 
 type Call = { url: string; method: string; headers: Record<string, string>; body: unknown };
 
@@ -27,8 +28,24 @@ function harness(responses: Array<{ status?: number; json: unknown }>) {
     removeItem: (k: string) => void store.delete(k),
   };
   let clock = 1_000_000;
-  const make = () => new SupabaseBackend('https://p.supabase.co/', 'sb_publishable_x', storage, () => clock);
-  return { calls, storage, make, advance: (ms: number) => (clock += ms) };
+  // A stand-in for the device: answers every prompt, and records what it was asked.
+  const asked: Array<{ kind: 'create' | 'get'; options: unknown }> = [];
+  const device = {
+    refuse: null as Error | null,
+    supported: () => true,
+    create: async (options: Record<string, unknown>) => {
+      asked.push({ kind: 'create', options });
+      if (device.refuse) throw device.refuse;
+      return { id: 'cred-1', type: 'public-key', response: { attestationObject: 'AA' } };
+    },
+    get: async (options: Record<string, unknown>) => {
+      asked.push({ kind: 'get', options });
+      if (device.refuse) throw device.refuse;
+      return { id: 'cred-1', type: 'public-key', response: { signature: 'AA' } };
+    },
+  };
+  const make = () => new SupabaseBackend('https://p.supabase.co/', 'sb_publishable_x', storage, () => clock, device);
+  return { calls, storage, make, advance: (ms: number) => (clock += ms), asked, device };
 }
 
 const session = (n: number) => ({
@@ -124,6 +141,78 @@ describe('SupabaseBackend', () => {
     // A link for the account already signed in is fine: a password reset opened on the same device.
     expect(await b.completeRedirect('#access_token=MINE&refresh_token=RT&expires_in=3600&type=recovery')).toBe('recovery');
     expect(b.currentUser()?.id).toBe('u1');
+  });
+
+  it('signs in with a passkey: challenge, the device answers, the answer buys a session', async () => {
+    const h = harness([{ json: { challenge_id: 'c1', options: { challenge: 'xyz', rpId: 'log.example' } } }, { json: session(1) }]);
+    const b = h.make();
+    await b.signInWithPasskey();
+    expect(h.calls[0]).toMatchObject({ url: 'https://p.supabase.co/auth/v1/passkeys/authentication/options', method: 'POST' });
+    // No one is signed in yet, so no token goes with the request.
+    expect(h.calls[0]?.headers.Authorization).toBeUndefined();
+    expect(h.asked).toEqual([{ kind: 'get', options: { challenge: 'xyz', rpId: 'log.example' } }]);
+    expect(h.calls[1]).toMatchObject({
+      url: 'https://p.supabase.co/auth/v1/passkeys/authentication/verify',
+      body: { challenge_id: 'c1', credential: { id: 'cred-1', type: 'public-key', response: { signature: 'AA' } } },
+    });
+    expect(b.currentUser()?.id).toBe('u1');
+  });
+
+  it('stays signed out when the passkey prompt is closed, and sends nothing more', async () => {
+    const h = harness([{ json: { challenge_id: 'c1', options: { challenge: 'xyz' } } }]);
+    const b = h.make();
+    h.device.refuse = new PasskeyCancelled();
+    await expect(b.signInWithPasskey()).rejects.toBeInstanceOf(PasskeyCancelled);
+    expect(h.calls).toHaveLength(1);
+    expect(b.currentUser()).toBeNull();
+  });
+
+  it('explains a passkey the server does not know instead of passing on its error code', async () => {
+    const h = harness([
+      { json: { challenge_id: 'c1', options: { challenge: 'xyz' } } },
+      { status: 400, json: { error_code: 'webauthn_credential_not_found', msg: 'Credential not found' } },
+    ]);
+    await expect(h.make().signInWithPasskey()).rejects.toThrow('Sign in with your password, then add a passkey under Profile.');
+  });
+
+  it('adds, lists and removes passkeys for the signed-in account, always with its token', async () => {
+    const h = harness([
+      { json: session(1) },
+      { json: { challenge_id: 'c2', options: { challenge: 'abc', user: { id: 'dQ' } } } },
+      { json: { id: 'pk1', friendly_name: 'iCloud Keychain', created_at: '2026-12-22T10:00:00Z' } },
+      { json: [
+        { id: 'pk2', created_at: '2026-12-23T10:00:00Z', last_used_at: '2026-12-24T08:00:00Z' },
+        { id: 'pk1', friendly_name: 'iCloud Keychain', created_at: '2026-12-22T10:00:00Z' },
+      ] },
+      { json: {} },
+    ]);
+    const b = h.make();
+    await b.signIn('a@b.c', 'secret1');
+
+    expect(await b.addPasskey()).toEqual({ id: 'pk1', name: 'iCloud Keychain', createdAt: '2026-12-22T10:00:00Z', lastUsedAt: null });
+    expect(h.calls[1]).toMatchObject({ url: 'https://p.supabase.co/auth/v1/passkeys/registration/options', method: 'POST' });
+    expect(h.asked[0]).toEqual({ kind: 'create', options: { challenge: 'abc', user: { id: 'dQ' } } });
+    expect(h.calls[2]).toMatchObject({
+      url: 'https://p.supabase.co/auth/v1/passkeys/registration/verify',
+      body: { challenge_id: 'c2', credential: { id: 'cred-1' } },
+    });
+
+    // Oldest first, and a passkey the server gave no name still has one to show.
+    expect((await b.listPasskeys()).map((p) => [p.id, p.name, p.lastUsedAt])).toEqual([
+      ['pk1', 'iCloud Keychain', null],
+      ['pk2', 'Passkey', '2026-12-24T08:00:00Z'],
+    ]);
+    expect(h.calls[3]).toMatchObject({ url: 'https://p.supabase.co/auth/v1/passkeys', method: 'GET' });
+
+    await b.removePasskey('pk1');
+    expect(h.calls[4]).toMatchObject({ url: 'https://p.supabase.co/auth/v1/passkeys/pk1', method: 'DELETE' });
+    for (const call of h.calls.slice(1)) expect(call.headers.Authorization).toBe('Bearer access-1');
+  });
+
+  it('will not add a passkey for nobody', async () => {
+    const h = harness([]);
+    await expect(h.make().addPasskey()).rejects.toThrow('signed out');
+    expect(h.calls).toHaveLength(0);
   });
 
   it('resets a password: asks for the email, recognises the link, then sets the new one', async () => {
