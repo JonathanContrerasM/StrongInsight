@@ -74,6 +74,33 @@ unavoidable duplication in the system.
 
 ---
 
+## Phones, without touching the desktop
+
+The app is laid out for a wide screen, and that layout is not negotiable: it is
+the one the screenshots show. A phone gets the same pages, adjusted by rules
+that exist only below a breakpoint, so that nothing they do can reach a desktop.
+
+- **Phone-only classes are `max-sm:` (or a `max-width` media query), never a
+  changed base class.** A wrapper added for the phone is `sm:contents`, which
+  gives it no box from `sm` up. That is not a style preference: a plain `<div>`
+  around the header's icon buttons moved them by a pixel on desktop.
+- **The header wraps.** Brand and the import/settings buttons on the first line,
+  the range switch on its own line, the tab rail under that. The theme switch
+  leaves the bar on a phone; it is also under Settings.
+- **The tab rail scrolls sideways**, fades at its right edge to say there is
+  more, and keeps the current tab in view.
+- **Wide tables scroll inside their box with the first column pinned**
+  (`.table-pin`), so the column that names each row never scrolls away.
+- **A grid that holds something wide needs `minmax(0,1fr)`**, or the wide child
+  (the split matrix's SVG) widens the whole card instead of scrolling inside it.
+- **The range calendar spans the screen** under the header rather than hanging
+  off its button.
+
+How to check a change: no page may be wider than the screen at 360 and 390 px
+(`document.documentElement.scrollWidth`), and `node scripts/make-screenshots.mjs`
+must reproduce `public/shots/` pixel for pixel. The second check is the one that
+proves the desktop was left alone.
+
 ## The empty app
 
 With nothing imported, the nav used to behave three different ways at once: Dashboard,

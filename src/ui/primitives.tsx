@@ -84,7 +84,7 @@ export function SectionLabel({
   controls?: string;
 }) {
   return (
-    <div className="mb-2 flex items-center gap-3">
+    <div className="mb-2 flex items-center gap-3 max-sm:flex-wrap max-sm:gap-y-2">
       {onToggle ? (
         <button
           type="button"

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { WorkoutDataProvider, useWorkoutData } from './store/useWorkoutData';
 import { Import } from './views/Import';
 import { TaggingTray } from './views/TaggingTray';
@@ -168,7 +169,11 @@ function Shell() {
     <div className="flex min-h-screen flex-col bg-canvas">
       <header className="sticky top-0 z-40 border-b border-line bg-canvas/85 backdrop-blur-md">
         <div className="mx-auto w-full max-w-[100rem] px-4 sm:px-6">
-          <div className="flex h-14 items-center gap-3">
+          {/* Below sm the row wraps: brand and the two utility buttons on the first
+              line, the range switch on a line of its own. Every phone-only class is
+              a `max-sm:` one and the extra wrappers are `sm:contents` (no box at all),
+              so from sm up this is the row it always was. */}
+          <div className="flex h-14 items-center gap-3 max-sm:h-auto max-sm:min-h-14 max-sm:flex-wrap max-sm:gap-y-0">
             <div className="flex shrink-0 items-center gap-2.5">
               <BrandMark />
               <Wordmark />
@@ -213,8 +218,10 @@ function Shell() {
               })}
             </nav>
 
-            <div className="ml-auto flex shrink-0 items-center gap-3">
+            {/* `contents` on phones: the children become items of the wrapping row above. */}
+            <div className="ml-auto flex shrink-0 items-center gap-3 max-sm:contents">
               {scoped && (
+                <div className="max-sm:order-last max-sm:w-full max-sm:pb-2 sm:contents">
                 <ScopeControl
                   scope={data.scope}
                   onChange={changeScope}
@@ -223,18 +230,23 @@ function Shell() {
                   lastRecordAt={lastRecordAt}
                   weekStartsOn={data.settings.weekStartsOn}
                 />
+                </div>
               )}
               <span className="hud-label hidden whitespace-nowrap 2xl:inline">local only</span>
-              <UtilityNav active={activeTab} onSelect={select} />
-              <ThemeControl size="sm" />
+              <div className="max-sm:ml-auto max-sm:flex sm:contents">
+                <UtilityNav active={activeTab} onSelect={select} />
+              </div>
+              {/* The theme switch is also under Settings, which is where a phone finds it. */}
+              <div className="max-sm:hidden sm:contents">
+                <ThemeControl size="sm" />
+              </div>
             </div>
           </div>
 
           {/* Below lg the tab rail becomes its own scrollable row. */}
-          <nav
-            className="-mx-1 flex gap-1 overflow-x-auto pb-2 lg:hidden"
-            aria-label="Sections"
-          >
+          {/* It holds more tabs than a phone is wide, so the right edge fades to
+              say there is more, and the current tab is brought into view. */}
+          <TabRail active={activeTab}>
             {MAIN_TABS.map((t) => {
               const active = activeTab === t.id;
               const enabled = tabEnabled(t.id, hasData);
@@ -261,7 +273,7 @@ function Shell() {
                 </button>
               );
             })}
-          </nav>
+          </TabRail>
         </div>
       </header>
 
@@ -355,5 +367,28 @@ export default function App() {
     <WorkoutDataProvider>
       <Shell />
     </WorkoutDataProvider>
+  );
+}
+
+/**
+ * The tab rail below lg. Its own component so the "keep the current tab on
+ * screen" effect has somewhere to live that no early return can skip.
+ */
+function TabRail({ active, children }: { active: string; children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const rail = ref.current;
+    const current = rail?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!rail || !current) return;
+    rail.scrollLeft = current.offsetLeft - (rail.clientWidth - current.offsetWidth) / 2;
+  }, [active]);
+  return (
+    <nav
+      ref={ref}
+      className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto pb-2 pr-10 [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)] lg:hidden"
+      aria-label="Sections"
+    >
+      {children}
+    </nav>
   );
 }

@@ -337,4 +337,24 @@
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum";
   }
+
+  /*
+   * Wide tables on a phone. They scroll sideways inside their box, and without
+   * help the first thing to scroll away is the column that says what each row
+   * IS. Below md that column stays put. From md up this rule does not exist,
+   * so the desktop tables are exactly as they were.
+   */
+  @media (max-width: 767px) {
+    .table-pin tr > :first-child {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      background: var(--c-surface);
+      max-width: 42vw;
+      box-shadow: 1px 0 0 var(--c-line);
+    }
+    .table-pin thead tr > :first-child {
+      background: var(--c-surface-sunken);
+    }
+  }
 }

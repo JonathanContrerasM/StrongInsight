@@ -49,7 +49,10 @@ export function Popover({
         <div
           role="dialog"
           aria-label={label}
-          className="absolute right-0 top-full z-50 mt-2 rounded-lg border border-line-strong bg-raised p-3 text-sm text-ink shadow-lg"
+          // On a phone the anchor can sit anywhere in a wrapped header, so hanging
+          // the panel off its right edge pushes it off screen. There it spans the
+          // screen under the header instead.
+          className="absolute right-0 top-full z-50 mt-2 rounded-lg border border-line-strong bg-raised p-3 text-sm text-ink shadow-lg max-sm:fixed max-sm:inset-x-3 max-sm:top-24 max-sm:mt-0 max-sm:max-h-[calc(100dvh-7rem)] max-sm:overflow-y-auto"
         >
           {children}
         </div>
