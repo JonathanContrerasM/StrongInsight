@@ -51,7 +51,7 @@ const RULES: Rule[] = [
     pattern: 'core',
   },
   {
-    test: /\b(dead ?bugs?|bird ?dogs?|dragon flags?|hollow (rock|body)s?|flutter kicks?|scissor kicks?|ab scissors?|v ?ups?|v ?sits?|knees? to elbows?|ab coaster|jack ?kni(fe|ves)|leg lifts?|roll ?outs?)\b/,
+    test: /\b(dead ?bugs?|bird ?dogs?|dragon flags?|hollow (rock|body)s?|flutter kicks?|scissor kicks?|ab scissors?|v ?ups?|v ?sits?|v ?tucks?|tuck ?ups?|knee tucks?|tuck ins?|knees? to elbows?|ab coaster|jack ?kni(fe|ves)|leg lifts?|roll ?outs?)\b/,
     primary: 'abs',
     pattern: 'core',
   },

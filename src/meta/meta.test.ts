@@ -199,6 +199,13 @@ describe('core exercises', () => {
     expect(muscle('Lateral Raise (Dumbbell)')).toBe('shoulders');
   });
 
+  it('reads a V tuck however it is written', () => {
+    for (const name of ['VTUCK', 'V Tuck', 'V-Tuck', 'Vtucks', 'Tuck Up', 'Knee Tuck', 'Tuck Ins']) expect(muscle(name), name).toBe('abs');
+    // A tuck is also a gymnastics position in pulling and pushing holds: those are not ab work.
+    expect(muscle('Tuck Front Lever')).not.toBe('abs');
+    expect(muscle('Tuck Planche')).not.toBe('abs');
+  });
+
   it('still cannot read an abbreviation, which is what the manual tag is for', () => {
     expect(muscle('VTUC')).toBe('unknown');
   });
