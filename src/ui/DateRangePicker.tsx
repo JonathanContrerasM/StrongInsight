@@ -127,7 +127,7 @@ export function DateRangePicker({
     );
 
   return (
-    <div className="w-max max-w-[calc(100vw-2rem)]">
+    <div className="w-max max-w-[calc(100vw-2rem)] max-sm:w-auto max-sm:max-w-full">
       {presets && presets.length > 0 && (
         <div className="mb-2 flex flex-wrap items-center gap-1">
           {presets.map((p) => (

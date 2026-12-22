@@ -52,7 +52,7 @@ export function RecordList({
             ) : (
               <span className="min-w-0 truncate text-ink">{e.exercise}</span>
             ))}
-          <span className="num ml-auto shrink-0 text-ink">{describe(e, unit)}</span>
+          <span className="num ml-auto shrink-0 text-ink max-sm:min-w-0 max-sm:shrink max-sm:text-right">{describe(e, unit)}</span>
           <Badge title={KIND_LABEL[e.kind]}>{KIND_LABEL[e.kind]}</Badge>
           {e.bodyweightDriven && (
             <Badge tone="neutral" title="The effective load moved with your bodyweight history, not the plates">

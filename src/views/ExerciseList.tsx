@@ -84,7 +84,7 @@ export function ExerciseList({ onSelectExercise }: { onSelectExercise?: (name: s
           already the header's scroll container. Unbounded it never scrolls, and
           a viewport-relative offset just shoved the header into the first rows. */}
       <div className="overflow-auto rounded-lg border border-line bg-surface md:max-h-[calc(100vh-13rem)]">
-        <table className="w-full min-w-[64rem] border-collapse text-left text-sm">
+        <table className="table-pin w-full min-w-[64rem] border-collapse text-left text-sm">
           {/* Sortable headers replace the old sort dropdown: the sort belongs on
               the column it sorts, not in a control three feet away from it. */}
           {/* Sticky only from md up: below that the table has no height cap, so

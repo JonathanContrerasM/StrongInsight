@@ -506,7 +506,7 @@ function Results({
           </Card>
           <Card padded={false}>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[44rem] border-collapse text-left text-sm">
+              <table className="table-pin w-full min-w-[44rem] border-collapse text-left text-sm">
                 <thead className="bg-sunken">
                   <tr>
                     <Th>Lift</Th>
@@ -633,7 +633,7 @@ function Results({
           </p>
           <Card padded={false}>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[32rem] border-collapse text-left text-sm">
+              <table className="table-pin w-full min-w-[32rem] border-collapse text-left text-sm">
                 <thead className="bg-sunken">
                   <tr>
                     <Th>Lift</Th>

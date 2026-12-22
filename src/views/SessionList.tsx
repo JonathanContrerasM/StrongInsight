@@ -87,7 +87,7 @@ export function SessionList({
 
       {/* Same scroll box as the Exercises table; see the comment there. */}
       <div className="overflow-auto rounded-lg border border-line bg-surface md:max-h-[calc(100vh-13rem)]">
-        <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
+        <table className="table-pin w-full min-w-[56rem] border-collapse text-left text-sm">
           <thead className="z-10 bg-sunken md:sticky md:top-0">
             <tr>
               <Th sortKey="date" sort={sort} onSort={setSort}>
