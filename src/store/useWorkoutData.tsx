@@ -228,8 +228,20 @@ export function WorkoutDataProvider({ children }: { children: ReactNode }) {
 
     const existing = metaRef.current;
     const missing = [...observed.keys()].filter((n) => existing[n] === undefined);
+    // A name stored as "unknown" by an older version of the guesser gets a second
+    // look when the guesser has learned it since. Only an untouched guess: a tag
+    // the user confirmed is theirs, and a muscle they picked is not "unknown".
+    // Without this, improving the rules would only help names imported afterwards.
+    const relearned: Record<string, ExerciseMeta> = {};
+    for (const name of observed.keys()) {
+      const stored = existing[name];
+      if (!stored || stored.confirmed || stored.primaryMuscle !== 'unknown') continue;
+      const fresh = guessMeta(name);
+      if (fresh.primaryMuscle === 'unknown') continue;
+      relearned[name] = { ...stored, primaryMuscle: fresh.primaryMuscle, secondaryMuscles: fresh.secondaryMuscles, pattern: fresh.pattern };
+    }
     // Guard 2: bail before touching state, so this cannot loop.
-    if (missing.length === 0) return;
+    if (missing.length === 0 && Object.keys(relearned).length === 0) return;
 
     const additions: Record<string, ExerciseMeta> = {};
     for (const name of missing) {
@@ -253,6 +265,15 @@ export function WorkoutDataProvider({ children }: { children: ReactNode }) {
       const next = { ...prev };
       for (const [name, m] of Object.entries(additions)) {
         if (next[name] === undefined) {
+          next[name] = m;
+          changed = true;
+        }
+      }
+      for (const [name, m] of Object.entries(relearned)) {
+        const now = next[name];
+        // Re-checked against the latest state: once applied it is no longer
+        // "unknown", so this runs once per name and cannot loop.
+        if (now && !now.confirmed && now.primaryMuscle === 'unknown') {
           next[name] = m;
           changed = true;
         }

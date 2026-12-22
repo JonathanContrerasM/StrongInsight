@@ -52,3 +52,28 @@ describe('muscle groups suggested by a hand-off', () => {
     expect(data.meta['Mystery Lift']).toBeUndefined();
   });
 });
+
+describe('a name stored as unknown before the guesser learned it', () => {
+  const CSV = [
+    'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,Seconds,Notes,Workout Notes,RPE',
+    '2026-01-05 18:00:00,"Core",30m,"V Tuck",1,0,12,0,0,"","",',
+    '2026-01-05 18:00:00,"Core",30m,"Dead Bug",1,0,10,0,0,"","",',
+    '2026-01-05 18:00:00,"Core",30m,"VTUC",1,0,10,0,0,"","",',
+  ].join('\n');
+
+  it('is classified on the history already imported, with no need to import again', async () => {
+    // What an older version left behind: untouched guesses that say "unknown".
+    await act(async () => data.updateMeta('V Tuck', { primaryMuscle: 'unknown', pattern: 'unknown' }));
+    // The user decided this one themselves, so it is not the guesser's to change.
+    await act(async () => data.updateMeta('Dead Bug', { primaryMuscle: 'unknown' }));
+    await act(async () => data.confirmMeta('Dead Bug'));
+
+    await act(async () => data.importCsv(CSV, 'mine.csv'));
+    await act(async () => {});
+
+    expect(data.meta['V Tuck']).toMatchObject({ primaryMuscle: 'abs', pattern: 'core', confirmed: false });
+    expect(data.meta['Dead Bug']).toMatchObject({ primaryMuscle: 'unknown', confirmed: true });
+    // Nothing to learn from an abbreviation: it stays for the user to tag.
+    expect(data.meta['VTUC']?.primaryMuscle).toBe('unknown');
+  });
+});
