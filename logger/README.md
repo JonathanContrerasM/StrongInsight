@@ -50,6 +50,8 @@ configured.
 - Works with no signal: the app opens from a copy on the device, a workout
   finished offline waits in an outbox and is sent when the connection returns.
 - Installable: "Add to Home Screen" gives it an icon and a full-screen window.
+  The Log tab and Profile show the steps for the device in hand (iPhone,
+  Android or desktop), with a one-tap Install button where the browser offers one.
 - One tap to StrongInsight: "Open in StrongInsight" opens it in a new tab with the
   whole history loaded. The same data can be downloaded as a CSV.
 - Your data is yours: "Download all my data" gives one JSON file with

@@ -16,6 +16,7 @@ export function welcomePending(): boolean {
 const STEPS: Array<[string, string]> = [
   ['Log', 'Start a workout, add exercises and tick each set as you do it. Or bring your history over from Strong or Hevy first.'],
   ['Keep', 'Your workouts, routines and weigh-ins are saved to your account, and the app keeps working in the gym without signal.'],
+  ['Install', 'Add StrongLog to your phone’s home screen and it opens like an app. The Log tab shows how, for your phone.'],
   ['Analyse', 'One tap opens StrongInsight in a new tab with your whole history loaded: trends, records, recovery, weak points.'],
 ];
 

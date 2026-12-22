@@ -15,6 +15,7 @@ import { INSIGHT_URL, sendToInsight, type HandoffResult } from '../lib/handoff';
 import { downloadText } from '../../../src/ui/download';
 import { useStore } from '../state/store';
 import { DangerZone } from './DangerZone';
+import { InstallCard } from './Install';
 
 type Pending = { text: string; filename: string; peek: HeaderPeek };
 type Outcome = { filename: string; workouts: number; sets: number; replaced: number; from: Date | null; to: Date | null };
@@ -451,6 +452,7 @@ export function Profile({ onPrivacy }: { onPrivacy: () => void }) {
 
       <ImportCard />
 
+      <InstallCard />
       <AccountCard onPrivacy={onPrivacy} />
     </div>
   );
