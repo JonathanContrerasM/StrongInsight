@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useWorkoutData } from '../store/useWorkoutData';
 import { summariseAll } from '../derive';
 import { formatDate, formatLoad, formatLoadSplit, formatVolume, formatWeight } from '../format';
-import { Badge, Checkbox, EmptyState, Field, Input, SectionLabel } from '../ui/primitives';
+import { Badge, Checkbox, EmptyState, Field, SearchInput, SectionLabel } from '../ui/primitives';
+import { useRemembered } from '../ui/remember';
 import { Td, Th } from '../ui/table';
 
 type SortKey = 'sets' | 'name' | 'volume' | 'last' | 'e1rm';
@@ -10,9 +11,11 @@ type SortKey = 'sets' | 'name' | 'volume' | 'last' | 'e1rm';
 /** The sanity-check surface: every exercise, its metadata, and what it derives to. */
 export function ExerciseList({ onSelectExercise }: { onSelectExercise?: (name: string) => void }) {
   const data = useWorkoutData();
-  const [sort, setSort] = useState<SortKey>('sets');
-  const [filter, setFilter] = useState('');
-  const [onlyUnconfirmed, setOnlyUnconfirmed] = useState(false);
+  // Remembered while the page is open: opening an exercise and coming back
+  // finds the list as it was left, not reset to all of it.
+  const [sort, setSort] = useRemembered<SortKey>('exercises.sort', 'sets');
+  const [filter, setFilter] = useRemembered('exercises.filter', '');
+  const [onlyUnconfirmed, setOnlyUnconfirmed] = useRemembered('exercises.unconfirmed', false);
 
   const summaries = useMemo(() => summariseAll(data.scopedSets), [data.scopedSets]);
 
@@ -58,11 +61,7 @@ export function ExerciseList({ onSelectExercise }: { onSelectExercise?: (name: s
 
       <div className="flex flex-wrap items-end gap-4 rounded-lg border border-line bg-surface p-3">
         <Field label="Filter" className="w-56">
-          <Input
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder="exercise name"
-          />
+          <SearchInput value={filter} onChange={setFilter} placeholder="exercise name" />
         </Field>
         <Checkbox
           label="only unconfirmed"

@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useWorkoutData } from '../store/useWorkoutData';
 import { sessionSummaries } from '../derive/sessions';
 import { formatDate, formatDuration, formatVolume } from '../format';
-import { EmptyState, Field, Input, SectionLabel } from '../ui/primitives';
+import { EmptyState, Field, SearchInput, SectionLabel } from '../ui/primitives';
+import { useRemembered } from '../ui/remember';
 import { Td, Th } from '../ui/table';
 import { FocusBadges } from './FocusBadges';
 
@@ -21,8 +22,9 @@ export function SessionList({
   onSelectExercise?: (name: string) => void;
 }) {
   const data = useWorkoutData();
-  const [sort, setSort] = useState<SortKey>('date');
-  const [filter, setFilter] = useState('');
+  // Remembered while the page is open, so coming back from a session finds the list as it was left.
+  const [sort, setSort] = useRemembered<SortKey>('sessions.sort', 'date');
+  const [filter, setFilter] = useRemembered('sessions.filter', '');
 
   const lookup = useMemo(() => (n: string) => data.meta[n], [data.meta]);
   const summaries = useMemo(
@@ -72,11 +74,7 @@ export function SessionList({
 
       <div className="flex flex-wrap items-end gap-4 rounded-lg border border-line bg-surface p-3">
         <Field label="Filter" className="w-56">
-          <Input
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder="date, focus or exercise"
-          />
+          <SearchInput value={filter} onChange={setFilter} placeholder="date, focus or exercise" />
         </Field>
         <p className="ml-auto pb-2 text-xs text-dim">
           <span className="num text-ink">{rows.length}</span> of{' '}

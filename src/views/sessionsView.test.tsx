@@ -7,6 +7,7 @@ import { SessionList } from './SessionList';
 import { SessionDetail } from './SessionDetail';
 import { WorkoutDataProvider, useWorkoutData } from '../store/useWorkoutData';
 import { SAMPLE_FIXTURE } from '../test/fixtures';
+import { forgetRemembered } from '../ui/remember';
 
 /**
  * The Sessions tab, mounted for real against the synthetic fixture. The join
@@ -35,6 +36,8 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  // Each test is a fresh page: the list's filter is remembered for the life of one.
+  forgetRemembered();
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
