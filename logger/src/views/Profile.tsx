@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { backend, exitDemo, isDemo } from '../backend';
+import { MIN_PASSWORD } from '../backend/types';
 import type { GenericMapping, WeightUnit } from '../../../src/model/types';
 import { NeedsMappingError, type HeaderPeek } from '../../../src/ingest/parseGenericCsv';
 import { parseWorkoutCsv } from '../../../src/ingest/sources';
@@ -238,13 +239,13 @@ function RealAccountCard({ onPrivacy }: { onPrivacy: () => void }) {
             <Input
               type="password"
               autoComplete="new-password"
-              minLength={6}
+              minLength={MIN_PASSWORD}
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
           </Field>
-          <Button type="submit" disabled={busy || password.length < 6}>
+          <Button type="submit" disabled={busy || password.length < MIN_PASSWORD}>
             Change
           </Button>
         </form>

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { backend, enterDemo } from '../backend';
+import { MIN_PASSWORD } from '../backend/types';
 import { Button, Card, Field, Input, Notice } from '../../../src/ui/primitives';
 
 /** Sign in or create an account. One form; the mode is a toggle, not a second page. */
@@ -44,7 +45,7 @@ export function Auth({ onPrivacy, onHow }: { onPrivacy: () => void; onHow: () =>
         {backend.mode === 'local' && (
           <Notice title="Local demo mode">
             No server is configured, so everything stays in this browser. Any email and a password
-            of six characters or more will do.
+            of eight characters or more will do.
           </Notice>
         )}
         {sent ? (
@@ -66,12 +67,13 @@ export function Auth({ onPrivacy, onHow }: { onPrivacy: () => void; onHow: () =>
                 />
               </Field>
               {mode !== 'reset' && (
-                <Field label="Password" hint={mode === 'up' ? 'At least six characters.' : undefined}>
+                <Field label="Password" hint={mode === 'up' ? 'At least eight characters.' : undefined}>
                   <Input
                     type="password"
                     autoComplete={mode === 'in' ? 'current-password' : 'new-password'}
                     required
-                    minLength={6}
+                    // Only when choosing one: an existing shorter password must still sign in.
+                    minLength={mode === 'up' ? MIN_PASSWORD : undefined}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                   />
@@ -154,12 +156,12 @@ export function SetPassword({ onDone }: { onDone: () => void }) {
     <div className="mx-auto w-full max-w-sm px-4 py-10">
       <Card title="Choose a new password" rail>
         <form onSubmit={(e) => void submit(e)} className="space-y-3">
-          <Field label="New password" hint="At least six characters.">
+          <Field label="New password" hint="At least eight characters.">
             <Input
               type="password"
               autoComplete="new-password"
               required
-              minLength={6}
+              minLength={MIN_PASSWORD}
               autoFocus
               value={password}
               onChange={(e) => setPassword(e.target.value)}

@@ -22,7 +22,8 @@ export interface Backend {
    * means it was a password-reset link: the user is signed in and must now
    * choose a new password.
    */
-  completeRedirect?(hash: string): Promise<'none' | 'signed-in' | 'recovery'>;
+  /** `other-account`: the link was for a different account than the one signed in, and was ignored. */
+  completeRedirect?(hash: string): Promise<'none' | 'signed-in' | 'recovery' | 'other-account'>;
   /** Email a password-reset link. Resolves the same way whether or not the address has an account. */
   requestPasswordReset(email: string): Promise<void>;
   updatePassword(password: string): Promise<void>;
@@ -62,6 +63,9 @@ export interface Backend {
 }
 
 /** A failure worth showing the user as-is. */
+/** Shortest password the app lets someone choose. Supabase has its own minimum; set it to match. */
+export const MIN_PASSWORD = 8;
+
 export class BackendError extends Error {
   constructor(
     message: string,

@@ -228,6 +228,9 @@ export default function App() {
   // An email-confirmation link lands here with the session in the URL fragment.
   const [resolving, setResolving] = useState(() => location.hash.includes('access_token='));
   const [recovering, setRecovering] = useState(false);
+  // What a sign-in link did, said out loud: a link can sign you in without a
+  // password being typed, so the account it led to is never left implicit.
+  const [linkOutcome, setLinkOutcome] = useState<'signed-in' | 'other-account' | null>(null);
   const [privacy, setPrivacy] = useState(() => location.hash === '#privacy');
   const welcome = useWelcome();
   // The demo account is filled before the store first reads it.
@@ -253,7 +256,10 @@ export default function App() {
     const hash = location.hash;
     history.replaceState(null, '', location.pathname + location.search);
     void (backend.completeRedirect?.(hash) ?? Promise.resolve('none' as const))
-      .then((outcome) => setRecovering(outcome === 'recovery'))
+      .then((outcome) => {
+        setRecovering(outcome === 'recovery');
+        if (outcome === 'signed-in' || outcome === 'other-account') setLinkOutcome(outcome);
+      })
       .finally(() => setResolving(false));
   }, [resolving]);
   useEffect(() => {
@@ -311,6 +317,21 @@ export default function App() {
   return (
     // Keyed by user so nothing from one account can linger in memory for the next.
     <StoreProvider key={user.id} user={user}>
+      {linkOutcome && (
+        <div className="mx-auto w-full max-w-2xl px-4 pt-3">
+          <Notice
+            tone={linkOutcome === 'other-account' ? 'warn' : 'good'}
+            title={linkOutcome === 'other-account' ? 'A sign-in link was ignored' : 'Signed in by link'}
+          >
+            {linkOutcome === 'other-account'
+              ? 'The link you opened belongs to a different account. You are still signed in as ' + user.email + '. To switch accounts, sign out first.'
+              : 'You are signed in as ' + user.email + '. If that is not your account, sign out now.'}{' '}
+            <button type="button" className="underline underline-offset-2" onClick={() => setLinkOutcome(null)}>
+              Dismiss
+            </button>
+          </Notice>
+        </div>
+      )}
       <Shell />
       {welcomeDialog}
     </StoreProvider>
