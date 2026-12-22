@@ -122,7 +122,9 @@ export function AnalyseCard() {
     setBusy(true);
     setResult(null);
     // No await before window.open inside sendToInsight: the tab must open in the click itself.
-    void sendToInsight(workoutsToCsv(store.workouts), filename, store.bodyweight).then((r) => {
+    // Muscle groups set here go along: the CSV is names and numbers only.
+    const tagged = store.custom.filter((c) => c.primaryMuscle !== 'unknown').map((c) => ({ name: c.name, primaryMuscle: c.primaryMuscle }));
+    void sendToInsight(workoutsToCsv(store.workouts), filename, store.bodyweight, tagged).then((r) => {
       setResult(r);
       setBusy(false);
     });

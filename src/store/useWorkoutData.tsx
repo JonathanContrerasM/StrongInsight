@@ -99,6 +99,11 @@ export type WorkoutData = {
   /** Drop one merged-in export, by its position in `extras`. */
   removeExtra(index: number): void;
   updateMeta(name: string, patch: Partial<ExerciseMeta>): void;
+  /**
+   * Muscle groups that came with a hand-off. Applied where this app has only a
+   * guess; a tag the user confirmed here is theirs and is left alone.
+   */
+  suggestMuscles(list: ReadonlyArray<{ name: string; primaryMuscle: ExerciseMeta['primaryMuscle'] }>): void;
   confirmMeta(name: string): void;
   confirmAll(): void;
   replaceMeta(next: Record<string, ExerciseMeta>): void;
@@ -341,6 +346,23 @@ export function WorkoutDataProvider({ children }: { children: ReactNode }) {
     [commitMeta],
   );
 
+  const suggestMuscles = useCallback(
+    (list: ReadonlyArray<{ name: string; primaryMuscle: ExerciseMeta['primaryMuscle'] }>) => {
+      commitMeta((prev) => {
+        let next = prev;
+        for (const { name, primaryMuscle } of list) {
+          if (primaryMuscle === 'unknown') continue;
+          const base = next[name] ?? guessMeta(name);
+          if (base.confirmed || base.primaryMuscle === primaryMuscle) continue;
+          if (next === prev) next = { ...prev };
+          next[name] = { ...base, primaryMuscle, name };
+        }
+        return next;
+      });
+    },
+    [commitMeta],
+  );
+
   const confirmMeta = useCallback(
     (name: string) => {
       commitMeta((prev) => {
@@ -430,6 +452,7 @@ export function WorkoutDataProvider({ children }: { children: ReactNode }) {
     importCsv,
     removeExtra,
     updateMeta,
+    suggestMuscles,
     confirmMeta,
     confirmAll,
     replaceMeta,

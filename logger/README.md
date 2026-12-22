@@ -21,6 +21,9 @@ configured.
 
 ## What it does today
 
+- Each exercise page lets you set its main muscle and equipment. The app guesses both from the
+  name; a name it cannot read stays "not set" until you say. What you set travels to StrongInsight
+  with the hand-off, because the exported history is only names and numbers.
 - Passkeys: sign in with Face ID, a fingerprint or the device PIN after adding one under Profile.
 - Email and password accounts, with a profile (display name, kg or lb), a
   "forgot password" link, and a password change under Profile.

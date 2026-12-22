@@ -43,6 +43,8 @@ export function HandoffReceiver({ onImported }: { onImported: () => void }) {
       () => {
         // Weigh-ins travel with the history: bodyweight lifts are wrong without them.
         if (o.message.bodyweight && o.message.bodyweight.length > 0) data.setBodyweight(o.message.bodyweight);
+        // So do the muscle groups chosen on the other side: a CSV cannot carry them.
+        if (o.message.exercises && o.message.exercises.length > 0) data.suggestMuscles(o.message.exercises);
         reply(o.origin, { ok: true, workouts: o.workouts, message: '' });
         setOffer(null);
         setBusy(false);

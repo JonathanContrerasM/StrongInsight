@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
-import { Button, Card, EmptyState, Tile } from '../../../src/ui/primitives';
+import { useMemo, useState } from 'react';
+import { Button, Card, EmptyState, Field, Select, Tile } from '../../../src/ui/primitives';
+import { EQUIPMENT, MUSCLES, type Equipment, type Muscle } from '../../../src/model/types';
 import { Sparkline } from '../../../src/viz/Insights';
 import type { LoggedSet } from '../model';
 import { exerciseSessions } from '../lib/library';
@@ -83,6 +84,8 @@ export function ExerciseDetail({
         </p>
       </div>
 
+      {entry && <Classify name={name} equipment={entry.equipment} muscle={entry.primaryMuscle} />}
+
       <div className="grid grid-cols-2 gap-3">
         {mode === 'reps' && heaviest && heaviest.weightKg !== null && (
           <Tile label="Heaviest" value={weightText(heaviest.weightKg, unit) + ' ' + unit} hint={'× ' + (heaviest.reps ?? '-')} />
@@ -120,5 +123,48 @@ export function ExerciseDetail({
       ))}
       {sessions.length > 40 && <p className="px-1 text-xs text-faint">Showing the latest 40 of {sessions.length} sessions.</p>}
     </div>
+  );
+}
+
+/**
+ * What this exercise trains and what it is done with. The app guesses both
+ * from the name, and a name it cannot read ("VTUC") stays "unknown" until it is
+ * said here. Saved on change; StrongInsight is told at the next hand-off, since
+ * the exported history itself is only names and numbers.
+ */
+function Classify({ name, equipment, muscle }: { name: string; equipment: Equipment; muscle: Muscle }) {
+  const store = useStore();
+  const [error, setError] = useState<string | null>(null);
+  const save = (next: { equipment: Equipment; primaryMuscle: Muscle }) => {
+    setError(null);
+    store.saveExercise({ name, ...next }).catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+  };
+  return (
+    <Card>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Main muscle">
+          <Select value={muscle} onChange={(e) => save({ equipment, primaryMuscle: e.target.value as Muscle })}>
+            {MUSCLES.map((x) => (
+              <option key={x} value={x}>
+                {x === 'unknown' ? 'not set' : x.replace('-', ' ')}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Equipment">
+          <Select value={equipment} onChange={(e) => save({ equipment: e.target.value as Equipment, primaryMuscle: muscle })}>
+            {EQUIPMENT.map((x) => (
+              <option key={x} value={x}>
+                {x === 'unknown' ? 'not set' : x}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+      {muscle === 'unknown' && (
+        <p className="mt-2 text-xs text-faint">The name does not say what this trains. Pick the main muscle and StrongInsight will know too.</p>
+      )}
+      {error && <p className="mt-2 text-xs text-danger">{error}</p>}
+    </Card>
   );
 }

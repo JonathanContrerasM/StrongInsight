@@ -173,3 +173,40 @@ describe('alias resolution', () => {
     expect(r.canonical).toBe('Brand New Exercise');
   });
 });
+
+describe('core exercises', () => {
+  const muscle = (name: string) => guessMeta(name).primaryMuscle;
+
+  it('reads the common ones as abs or obliques, not unknown', () => {
+    for (const name of ['V Up', 'V-Sit', 'Flutter Kicks', 'Scissor Kicks', 'Ab Scissors', 'Dragon Flag', 'Hollow Rock', 'Dead Bug', 'Bird Dog', 'Knees to Elbows', 'Ab Coaster', 'Leg Lift', 'Barbell Rollout', 'Stability Ball Rollout', 'Jackknife', 'Abdominal Machine', 'Core Circuit', 'Abs']) {
+      expect(muscle(name), name).toBe('abs');
+    }
+    for (const name of ['Woodchopper', 'Cable Twist', 'Torso Rotation (Machine)', 'Windshield Wiper', 'Landmine 180', 'Heel Taps', 'Core Twist']) {
+      expect(muscle(name), name).toBe('obliques');
+    }
+  });
+
+  it('is not fooled by a movement word: a Pallof Press is core work, not a shoulder press', () => {
+    expect(muscle('Pallof Press')).toBe('obliques');
+    expect(muscle('Cable Core Palloff Press')).toBe('obliques');
+    expect(guessMeta('Pallof Press').pattern).toBe('core');
+  });
+
+  it('does not reach into other lifts that merely contain the letters', () => {
+    expect(muscle('Hip Abduction (Machine)')).not.toBe('abs');
+    expect(muscle('Cable Row')).not.toBe('obliques');
+    expect(muscle('Bench Press (Barbell)')).toBe('chest');
+    expect(muscle('Lateral Raise (Dumbbell)')).toBe('shoulders');
+  });
+
+  it('reads a V tuck however it is written', () => {
+    for (const name of ['VTUCK', 'V Tuck', 'V-Tuck', 'Vtucks', 'Tuck Up', 'Knee Tuck', 'Tuck Ins']) expect(muscle(name), name).toBe('abs');
+    // A tuck is also a gymnastics position in pulling and pushing holds: those are not ab work.
+    expect(muscle('Tuck Front Lever')).not.toBe('abs');
+    expect(muscle('Tuck Planche')).not.toBe('abs');
+  });
+
+  it('still cannot read an abbreviation, which is what the manual tag is for', () => {
+    expect(muscle('VTUC')).toBe('unknown');
+  });
+});
