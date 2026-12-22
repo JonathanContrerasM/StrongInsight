@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { backend, enterDemo } from '../backend';
 import { MIN_PASSWORD } from '../backend/types';
+import { PasskeyCancelled } from '../lib/webauthn';
 import { Button, Card, Field, Input, Notice } from '../../../src/ui/primitives';
 
 /** Sign in or create an account. One form; the mode is a toggle, not a second page. */
@@ -28,6 +29,21 @@ export function Auth({ onPrivacy, onHow }: { onPrivacy: () => void; onHow: () =>
       setBusy(false);
     }
   };
+
+  // No email asked for: the passkey itself says whose it is.
+  const withPasskey = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await backend.signInWithPasskey?.();
+    } catch (err) {
+      // Closing the prompt is a change of mind, not a failure.
+      if (!(err instanceof PasskeyCancelled)) setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const passkeys = backend.passkeysSupported?.() === true;
 
   return (
     <div className="mx-auto w-full max-w-sm px-4 py-10 sm:py-16">
@@ -83,6 +99,16 @@ export function Auth({ onPrivacy, onHow }: { onPrivacy: () => void; onHow: () =>
               <Button type="submit" variant="primary" disabled={busy} className="w-full py-2">
                 {busy ? 'One moment...' : mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create account' : 'Email me a reset link'}
               </Button>
+              {mode === 'in' && passkeys && (
+                <div>
+                  <Button type="button" disabled={busy} className="w-full py-2" onClick={() => void withPasskey()}>
+                    Sign in with a passkey
+                  </Button>
+                  <p className="mt-1.5 text-center text-xs text-faint">
+                    Face ID, fingerprint or your device PIN. Set one up under Profile after signing in once.
+                  </p>
+                </div>
+              )}
               {mode === 'in' && (
                 <button
                   type="button"

@@ -24,6 +24,21 @@ export interface Backend {
    */
   /** `other-account`: the link was for a different account than the one signed in, and was ignored. */
   completeRedirect?(hash: string): Promise<'none' | 'signed-in' | 'recovery' | 'other-account'>;
+  /**
+   * Passkeys: signing in with Face ID, a fingerprint or the device PIN instead
+   * of typing the password. On top of the password, never instead of it -- the
+   * password is how you get in on a new phone. Absent on a backend that has no
+   * accounts to protect.
+   */
+  /** Whether this browser can do it at all. */
+  passkeysSupported?(): boolean;
+  signInWithPasskey?(): Promise<void>;
+  /** Add one for the signed-in account, on this device. */
+  addPasskey?(): Promise<Passkey>;
+  /** Oldest first. */
+  listPasskeys?(): Promise<Passkey[]>;
+  removePasskey?(id: string): Promise<void>;
+
   /** Email a password-reset link. Resolves the same way whether or not the address has an account. */
   requestPasswordReset(email: string): Promise<void>;
   updatePassword(password: string): Promise<void>;
@@ -63,6 +78,9 @@ export interface Backend {
 }
 
 /** A failure worth showing the user as-is. */
+/** One passkey registered to the account. `name` is what the server made of the device, e.g. "iCloud Keychain". */
+export type Passkey = { id: string; name: string; createdAt: string; lastUsedAt: string | null };
+
 /** Shortest password the app lets someone choose. Supabase has its own minimum; set it to match. */
 export const MIN_PASSWORD = 8;
 

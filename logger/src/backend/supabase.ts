@@ -7,7 +7,8 @@ import {
   type User,
   type WorkoutDoc,
 } from '../model';
-import { BackendError, type Backend } from './types';
+import { browserAuthenticator, type Authenticator, type Json } from '../lib/webauthn';
+import { BackendError, type Backend, type Passkey } from './types';
 
 /**
  * Supabase, spoken to directly over its two HTTP APIs: GoTrue for accounts
@@ -96,6 +97,28 @@ async function errorFrom(res: Response): Promise<BackendError> {
   return new BackendError(message, res.status);
 }
 
+type Challenge = { challenge_id: string; options: Json };
+type PasskeyRow = { id: string; friendly_name?: string; created_at: string; last_used_at?: string | null };
+
+const toPasskey = (r: PasskeyRow): Passkey => ({
+  id: r.id,
+  name: r.friendly_name || 'Passkey',
+  createdAt: r.created_at,
+  lastUsedAt: r.last_used_at ?? null,
+});
+
+/** The server's passkey error codes, said the way a person would want to read them. */
+const PASSKEY_ERRORS: Record<string, string> = {
+  passkey_disabled: 'Passkeys are not switched on for this server.',
+  webauthn_credential_not_found:
+    'That passkey does not belong to a StrongLog account. Sign in with your password, then add a passkey under Profile.',
+  webauthn_credential_exists: 'This device already has a passkey for this account.',
+  too_many_passkeys: 'This account has the maximum number of passkeys. Remove one first.',
+  webauthn_challenge_expired: 'That took too long. Try again.',
+  webauthn_challenge_not_found: 'That took too long. Try again.',
+  webauthn_verification_failed: 'The passkey could not be verified. Try again, or sign in with your password.',
+};
+
 export class SupabaseBackend implements Backend {
   readonly mode = 'supabase' as const;
   private session: Session | null = null;
@@ -107,6 +130,7 @@ export class SupabaseBackend implements Backend {
     private readonly key: string,
     private readonly storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = localStorage,
     private readonly now: () => number = Date.now,
+    private readonly authenticator: Authenticator = browserAuthenticator,
   ) {
     this.url = url.replace(/\/+$/, '');
     try {
@@ -210,6 +234,64 @@ export class SupabaseBackend implements Backend {
     });
     if (!adopted) return 'none';
     return p.get('type') === 'recovery' ? 'recovery' : 'signed-in';
+  }
+
+  // --- passkeys --------------------------------------------------------------
+  //
+  // Both ceremonies are the same three steps: ask the server for a challenge,
+  // have the device answer it (this is the Face ID prompt), send the answer
+  // back. The challenge is single-use and expires, and the answer is a
+  // signature only this device's key can make, bound to this site's address --
+  // so there is nothing here that could be replayed or phished.
+
+  passkeysSupported(): boolean {
+    return this.authenticator.supported();
+  }
+
+  private async passkey(method: string, path: string, body?: unknown, bearer?: string): Promise<Response> {
+    const res = await fetch(this.url + '/auth/v1/passkeys' + path, {
+      method,
+      headers: {
+        apikey: this.key,
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(bearer ? { Authorization: 'Bearer ' + bearer } : {}),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    if (res.ok) return res;
+    let code = '';
+    try {
+      code = String(((await res.clone().json()) as { error_code?: unknown }).error_code ?? '');
+    } catch {
+      code = '';
+    }
+    const known = PASSKEY_ERRORS[code];
+    throw known ? new BackendError(known, res.status) : await errorFrom(res);
+  }
+
+  async signInWithPasskey(): Promise<void> {
+    const start = (await (await this.passkey('POST', '/authentication/options', {})).json()) as Challenge;
+    const credential = await this.authenticator.get(start.options);
+    const res = await this.passkey('POST', '/authentication/verify', { challenge_id: start.challenge_id, credential });
+    if (!this.adopt((await res.json()) as TokenResponse)) throw new BackendError('Sign-in returned no session.');
+  }
+
+  async addPasskey(): Promise<Passkey> {
+    const token = await this.freshToken();
+    const start = (await (await this.passkey('POST', '/registration/options', {}, token)).json()) as Challenge;
+    const credential = await this.authenticator.create(start.options);
+    const res = await this.passkey('POST', '/registration/verify', { challenge_id: start.challenge_id, credential }, token);
+    return toPasskey((await res.json()) as PasskeyRow);
+  }
+
+  async listPasskeys(): Promise<Passkey[]> {
+    const res = await this.passkey('GET', '', undefined, await this.freshToken());
+    const rows = ((await res.json()) as PasskeyRow[] | null) ?? [];
+    return rows.map(toPasskey).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+
+  async removePasskey(id: string): Promise<void> {
+    await this.passkey('DELETE', '/' + encodeURIComponent(id), undefined, await this.freshToken());
   }
 
   async requestPasswordReset(email: string): Promise<void> {

@@ -21,6 +21,7 @@ configured.
 
 ## What it does today
 
+- Passkeys: sign in with Face ID, a fingerprint or the device PIN after adding one under Profile.
 - Email and password accounts, with a profile (display name, kg or lb), a
   "forgot password" link, and a password change under Profile.
 - Import a Strong or Hevy export, or any one-row-per-set CSV through the column
@@ -110,6 +111,13 @@ What protects an account's data, and where each piece lives:
   `Cross-Origin-Opener-Policy` there: it would cut the link the hand-off to StrongInsight uses.
 - **Sign-in links**: a link that carries a different account than the one signed in is ignored, and
   a sign-in by link always says which account it led to.
+- **Passkeys** (`src/lib/webauthn.ts`, and the passkey calls in `src/backend/supabase.ts`): once
+  signed in, a passkey can be added under Profile, and from then on "Sign in with a passkey" asks for
+  Face ID, a fingerprint or the device PIN instead of the password. On top of the password, never
+  instead of it. In Supabase, under Authentication -> Passkeys, the Relying Party ID must be the bare
+  domain StrongLog is served from and the origin its full `https://` address. A passkey is bound to
+  that domain: change it and every existing passkey stops working, and on `localhost` passkeys do
+  not work while the ID names the deployed site.
 - **Passwords**: eight characters or more when choosing one. Supabase has its own minimum
   (Authentication -> Sign In / Providers -> Email); set it to match, and switch on leaked-password
   protection if your plan offers it.
