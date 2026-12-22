@@ -24,6 +24,12 @@ describe('hand-off protocol', () => {
     expect(isImportMessage(good)).toBe(true);
     expect(isImportMessage({ ...good, bodyweight: [] })).toBe(true);
     expect(isImportMessage({ ...good, bodyweight: [{ date: '2026-01-05', kg: 81.4 }] })).toBe(true);
+    expect(isImportMessage({ ...good, exercises: [{ name: 'VTUC', primaryMuscle: 'abs' }] })).toBe(true);
+    // A muscle group has to be one this app knows, and a name has to be a sane one.
+    expect(isImportMessage({ ...good, exercises: [{ name: 'VTUC', primaryMuscle: 'core' }] })).toBe(false);
+    expect(isImportMessage({ ...good, exercises: [{ name: '', primaryMuscle: 'abs' }] })).toBe(false);
+    expect(isImportMessage({ ...good, exercises: [{ name: 'x'.repeat(201), primaryMuscle: 'abs' }] })).toBe(false);
+    expect(isImportMessage({ ...good, exercises: 'abs' })).toBe(false);
     for (const bad of [
       null,
       'stronginsight:import',

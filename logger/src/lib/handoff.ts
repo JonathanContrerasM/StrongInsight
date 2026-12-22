@@ -4,6 +4,7 @@ import {
   isReadyMessage,
   isResultMessage,
   type HandoffBodyweight,
+  type HandoffExercise,
   type ImportMessage,
 } from '../../../src/handoff/protocol';
 
@@ -26,7 +27,12 @@ const RESULT_TIMEOUT_MS = 60_000;
 
 export type HandoffResult = { ok: boolean; workouts: number; message: string };
 
-export function sendToInsight(csv: string, filename: string, bodyweight: HandoffBodyweight[] = []): Promise<HandoffResult> {
+export function sendToInsight(
+  csv: string,
+  filename: string,
+  bodyweight: HandoffBodyweight[] = [],
+  exercises: HandoffExercise[] = [],
+): Promise<HandoffResult> {
   const target = new URL(INSIGHT_URL);
   const tab = window.open(target.origin + target.pathname + RECEIVE_HASH, '_blank');
   if (!tab) {
@@ -47,7 +53,7 @@ export function sendToInsight(csv: string, filename: string, bodyweight: Handoff
       if (event.source !== tab || event.origin !== target.origin) return;
       if (isReadyMessage(event.data) && !sent) {
         sent = true;
-        const message: ImportMessage = { type: 'stronginsight:import', version: event.data.version, filename, csv, bodyweight };
+        const message: ImportMessage = { type: 'stronginsight:import', version: event.data.version, filename, csv, bodyweight, exercises };
         tab.postMessage(message, target.origin);
         window.clearTimeout(timer);
         // From here StrongInsight may be waiting on the user to confirm a replacement.

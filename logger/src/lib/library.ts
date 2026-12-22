@@ -37,11 +37,15 @@ export function buildLibrary(workouts: readonly WorkoutDoc[], custom: readonly C
     let entry = mine.get(key);
     if (!entry) {
       const own = customByKey.get(key);
-      const guess = own ? null : guessMeta(name);
+      // The user's own choice wins field by field; where they left one at
+      // "unknown" (an exercise typed in mid-workout is saved that way), the
+      // guess from the name still counts.
+      const guess = guessMeta(name);
+      const known = <T extends string>(mine: T | undefined, guessed: T): T => (mine && mine !== 'unknown' ? mine : guessed);
       entry = {
         name,
-        equipment: own?.equipment ?? guess?.equipment ?? 'unknown',
-        primaryMuscle: own?.primaryMuscle ?? guess?.primaryMuscle ?? 'unknown',
+        equipment: known(own?.equipment, guess.equipment),
+        primaryMuscle: known(own?.primaryMuscle, guess.primaryMuscle),
         origin: 'yours',
         uses: 0,
         lastAt: null,

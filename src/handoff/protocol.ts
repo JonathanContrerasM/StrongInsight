@@ -1,3 +1,5 @@
+import { MUSCLES, type Muscle } from '../model/types';
+
 /**
  * The hand-off from StrongLog: one browser tab passing a CSV to another.
  *
@@ -26,7 +28,15 @@ export type ImportMessage = {
   csv: string;
   /** Weigh-ins, one per local day (YYYY-MM-DD). Absent or empty leaves the receiver's own untouched. */
   bodyweight?: HandoffBodyweight[];
+  /**
+   * What the sender knows about its exercises that the CSV cannot say: the
+   * muscle group the user chose for a name. A CSV row is a name and numbers,
+   * so without this a lift the name-guesser cannot read ("VTUC") arrives as
+   * "unknown" however carefully it was set up on the other side.
+   */
+  exercises?: HandoffExercise[];
 };
+export type HandoffExercise = { name: string; primaryMuscle: Muscle };
 export type ResultMessage = { type: 'stronginsight:imported'; ok: boolean; workouts: number; message: string };
 
 export const READY: ReadyMessage = { type: 'stronginsight:ready', version: PROTOCOL_VERSION };
@@ -74,6 +84,22 @@ export function isResultMessage(data: unknown): data is ResultMessage {
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
+function isExerciseList(value: unknown): value is HandoffExercise[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= 5_000 &&
+    value.every(
+      (e: unknown) =>
+        typeof e === 'object' &&
+        e !== null &&
+        typeof (e as HandoffExercise).name === 'string' &&
+        (e as HandoffExercise).name.length > 0 &&
+        (e as HandoffExercise).name.length <= 200 &&
+        (MUSCLES as readonly string[]).includes((e as HandoffExercise).primaryMuscle),
+    )
+  );
+}
+
 function isBodyweightList(value: unknown): value is HandoffBodyweight[] {
   return (
     Array.isArray(value) &&
@@ -101,6 +127,7 @@ export function isImportMessage(data: unknown): data is ImportMessage {
     typeof m.csv === 'string' &&
     m.csv.length > 0 &&
     m.csv.length <= MAX_CSV_BYTES &&
-    (m.bodyweight === undefined || isBodyweightList(m.bodyweight))
+    (m.bodyweight === undefined || isBodyweightList(m.bodyweight)) &&
+    (m.exercises === undefined || isExerciseList(m.exercises))
   );
 }

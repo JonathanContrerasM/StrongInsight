@@ -48,6 +48,13 @@ describe('importing an export', () => {
     expect(library.length).toBeGreaterThan(700);
     expect(new Set(library.map((e) => e.name.toLowerCase())).size).toBe(library.length);
     expect(library.find((e) => e.name === 'Zercher Carry')).toMatchObject({ equipment: 'barbell', uses: 0 });
+    // Saved with nothing chosen (typed in mid-workout): the name still gets its say...
+    const loose = buildLibrary([], [{ name: 'Flutter Kicks', equipment: 'unknown', primaryMuscle: 'unknown' }]);
+    expect(loose.find((e) => e.name === 'Flutter Kicks')?.primaryMuscle).toBe('abs');
+    // ...and a choice the user did make beats the name.
+    const chosen = buildLibrary([], [{ name: 'Flutter Kicks', equipment: 'unknown', primaryMuscle: 'quads' }, { name: 'VTUC', equipment: 'unknown', primaryMuscle: 'abs' }]);
+    expect(chosen.find((e) => e.name === 'Flutter Kicks')?.primaryMuscle).toBe('quads');
+    expect(chosen.find((e) => e.name === 'VTUC')?.primaryMuscle).toBe('abs');
 
     expect(searchLibrary(library, 'barbell squat')[0]?.name).toBe('Squat (Barbell)');
     expect(searchLibrary(library, 'zzzz')).toEqual([]);

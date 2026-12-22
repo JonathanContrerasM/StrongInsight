@@ -41,6 +41,21 @@ const RULES: Rule[] = [
   },
   { test: /\bhold\b/, primary: 'full-body', pattern: 'core', loadType: 'duration' },
 
+  // --- core work whose name contains a word another rule would claim ----------
+  // MUST precede the press, twist-free "cable" and raise rules: a Pallof Press
+  // is an anti-rotation core drill, not a shoulder press.
+  {
+    test: /\b(pall?off?|wood ?chop(per)?s?|windshield wipers?|landmine 180|(torso|trunk|core|cable) (twist|rotation)s?|heel taps?)\b/,
+    primary: 'obliques',
+    secondary: ['abs'],
+    pattern: 'core',
+  },
+  {
+    test: /\b(dead ?bugs?|bird ?dogs?|dragon flags?|hollow (rock|body)s?|flutter kicks?|scissor kicks?|ab scissors?|v ?ups?|v ?sits?|knees? to elbows?|ab coaster|jack ?kni(fe|ves)|leg lifts?|roll ?outs?)\b/,
+    primary: 'abs',
+    pattern: 'core',
+  },
+
   // --- carries: MUST precede cardio, or "Farmer Walk" becomes a distance run ---
   { test: /\b(farmer|carry)\b/, primary: 'forearms', secondary: ['traps'], pattern: 'carry' },
 
@@ -207,6 +222,10 @@ const RULES: Rule[] = [
     primary: 'abs',
     pattern: 'core',
   },
+  // Last resort for this section: the name says what it trains. Low on purpose,
+  // so "Cable Core Press" style names are still claimed by a movement rule above
+  // only when one really applies.
+  { test: /\b(abs?|abdominals?|core)\b/, primary: 'abs', pattern: 'core' },
 
   // --- conditioning ------------------------------------------------------------
   {
