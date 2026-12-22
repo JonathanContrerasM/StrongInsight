@@ -115,6 +115,17 @@ describe('SupabaseBackend', () => {
     expect(b.currentUser()).toEqual({ id: 'u9', email: 'n@b.c' });
   });
 
+  it('ignores a link that carries a different account while someone is signed in', async () => {
+    const h = harness([{ json: session(1) }, { json: { id: 'attacker', email: 'x@evil.test' } }, { json: { id: 'u1', email: 'a@b.c' } }]);
+    const b = h.make();
+    await b.signIn('a@b.c', 'secret1');
+    expect(await b.completeRedirect('#access_token=THEIRS&refresh_token=RT&expires_in=3600&type=signup')).toBe('other-account');
+    expect(b.currentUser()).toEqual({ id: 'u1', email: 'a@b.c' });
+    // A link for the account already signed in is fine: a password reset opened on the same device.
+    expect(await b.completeRedirect('#access_token=MINE&refresh_token=RT&expires_in=3600&type=recovery')).toBe('recovery');
+    expect(b.currentUser()?.id).toBe('u1');
+  });
+
   it('resets a password: asks for the email, recognises the link, then sets the new one', async () => {
     const h = harness([{ json: {} }, { json: { id: 'u1', email: 'a@b.c' } }, { json: {} }]);
     const b = h.make();

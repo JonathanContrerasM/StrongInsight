@@ -8,7 +8,7 @@ import {
   type User,
   type WorkoutDoc,
 } from '../model';
-import { BackendError, type Backend } from './types';
+import { BackendError, MIN_PASSWORD, type Backend } from './types';
 
 /**
  * The stand-in used when no Supabase project is configured: the same interface,
@@ -72,7 +72,7 @@ export class LocalBackend implements Backend {
 
   async signIn(email: string, password: string): Promise<void> {
     if (!email.includes('@')) throw new BackendError('Enter an email address.');
-    if (password.length < 6) throw new BackendError('Password should be at least 6 characters.');
+    if (password.length < MIN_PASSWORD) throw new BackendError('Password should be at least ' + MIN_PASSWORD + ' characters.');
     // The id is the address, so "signing in" again finds the same data.
     this.setUser({ id: email.trim().toLowerCase(), email: email.trim() });
   }

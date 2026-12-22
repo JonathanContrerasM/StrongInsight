@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { contentSecurityPolicy } from './csp';
 
 /**
  * Two entries, and the split is deliberate.
@@ -18,7 +19,8 @@ import tailwindcss from '@tailwindcss/vite';
  * src/charts/palette.test.ts, which checks every root .html file.
  */
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  // No `connect` list: this app may reach its own origin and nothing else.
+  plugins: [react(), tailwindcss(), contentSecurityPolicy()],
   build: {
     rollupOptions: {
       input: {

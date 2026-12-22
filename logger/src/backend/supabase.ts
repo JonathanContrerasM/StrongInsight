@@ -181,9 +181,16 @@ export class SupabaseBackend implements Backend {
 
   /**
    * The email-confirmation link lands back here with the session in the URL
-   * fragment. Returns true when one was found and adopted.
+   * fragment.
+   *
+   * A link is just a URL, so anyone can make one that carries the session of
+   * their own account and send it to somebody else. Opened by a person who is
+   * signed in, it would swap their account for the sender's without a word,
+   * and whatever they logged next would land in the sender's account. So a
+   * link for a different account than the one signed in is ignored and
+   * reported as `other-account`; switching accounts takes a sign-out first.
    */
-  async completeRedirect(hash: string): Promise<'none' | 'signed-in' | 'recovery'> {
+  async completeRedirect(hash: string): Promise<'none' | 'signed-in' | 'recovery' | 'other-account'> {
     if (!hash.includes('access_token=')) return 'none';
     const p = new URLSearchParams(hash.replace(/^#/, ''));
     const accessToken = p.get('access_token');
@@ -194,6 +201,7 @@ export class SupabaseBackend implements Backend {
     });
     if (!res.ok) return 'none';
     const user = (await res.json()) as { id: string; email?: string };
+    if (this.session && this.session.user.id !== user.id) return 'other-account';
     const adopted = this.adopt({
       access_token: accessToken,
       refresh_token: refreshToken,

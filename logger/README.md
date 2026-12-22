@@ -94,6 +94,30 @@ Deploying: a static Vite build. Set the project's root directory to `logger`,
 keep "include files outside the root directory" on (the build imports
 `../src`), and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY`.
 
+## Security
+
+What protects an account's data, and where each piece lives:
+
+- **Row-level security** (`supabase/schema.sql`): every table is "your own rows only". The key in
+  the page is public by design and can do nothing without a signed-in user's token.
+- **Size limits** (same file): a note, a workout or a routine cannot be made arbitrarily large, so
+  one account cannot use up the project's storage.
+- **A content security policy** (`../csp.ts`, written into the page at build time): the app may
+  talk to itself and to the Supabase project it was built for, and to nothing else; a script that
+  was not part of the build does not run. This is the second line of defence for the session, which
+  like in every browser app lives in `localStorage`.
+- **Response headers** (`vercel.json`): the app cannot be embedded in another site. Do not add
+  `Cross-Origin-Opener-Policy` there: it would cut the link the hand-off to StrongInsight uses.
+- **Sign-in links**: a link that carries a different account than the one signed in is ignored, and
+  a sign-in by link always says which account it led to.
+- **Passwords**: eight characters or more when choosing one. Supabase has its own minimum
+  (Authentication -> Sign In / Providers -> Email); set it to match, and switch on leaked-password
+  protection if your plan offers it.
+
+In the Supabase dashboard, under Authentication -> URL Configuration, the Site URL and the redirect
+list should name the deployed StrongLog address and nothing broader: no wildcard, no other site.
+Email links can only lead back to an address on that list.
+
 ## Offline, and what it does not cover
 
 Three pieces, each small:

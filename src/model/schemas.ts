@@ -88,7 +88,7 @@ export function safeRead<T>(
   key: string,
   // Input is `unknown` on purpose: schemas here use .default(), which makes the
   // parsed-in shape looser than the parsed-out shape.
-  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+  schema: z.ZodType<T, unknown>,
   value: unknown,
   fallback: T,
   warnings: ValidationWarning[],

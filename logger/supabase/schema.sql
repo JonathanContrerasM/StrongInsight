@@ -74,6 +74,36 @@ $$;
 revoke all on function public.delete_account() from public, anon;
 grant execute on function public.delete_account() to authenticated;
 
+-- Size limits. Row-level security decides whose rows a request may touch; it
+-- says nothing about how big they are, so without these a signed-in user could
+-- store megabytes in one note and use up the project's storage. The limits are
+-- far above anything the app writes (a long workout is a few kilobytes).
+--
+-- NOT VALID: the rule applies to every insert and update from now on, but rows
+-- already stored are not re-checked, so this cannot fail on existing data.
+alter table public.profiles   drop constraint if exists profiles_size;
+alter table public.profiles   add  constraint profiles_size check (
+  char_length(display_name) <= 100 and rest_seconds between 0 and 3600
+) not valid;
+
+alter table public.workouts   drop constraint if exists workouts_size;
+alter table public.workouts   add  constraint workouts_size check (
+  char_length(title) <= 200 and char_length(notes) <= 10000 and octet_length(exercises::text) <= 262144
+) not valid;
+
+alter table public.exercises  drop constraint if exists exercises_size;
+alter table public.exercises  add  constraint exercises_size check (
+  char_length(name) between 1 and 200 and char_length(equipment) <= 50 and char_length(primary_muscle) <= 50
+) not valid;
+
+alter table public.routines   drop constraint if exists routines_size;
+alter table public.routines   add  constraint routines_size check (
+  char_length(name) <= 200 and char_length(folder) <= 100 and octet_length(exercises::text) <= 262144
+) not valid;
+
+alter table public.bodyweight drop constraint if exists bodyweight_size;
+alter table public.bodyweight add  constraint bodyweight_size check (kg < 1000) not valid;
+
 alter table public.profiles  enable row level security;
 alter table public.routines   enable row level security;
 alter table public.bodyweight enable row level security;

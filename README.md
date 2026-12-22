@@ -107,6 +107,9 @@ data. The app is built so that uploading it is not something it *can* do:
 
 - **No account, no backend, no telemetry.** `src/network.test.ts` walks every source file and fails
   on a fetch, a request object, a beacon, a socket or a remote import.
+- **The browser enforces it too.** The built pages carry a content security policy (`csp.ts`) that
+  lets them talk to their own address and nowhere else, and that refuses any script the build did
+  not ship. `vercel.json` adds the headers that forbid embedding the app in another site.
 - **Your export stays in your browser.** The raw CSV is kept in IndexedDB on your own device so it
   survives a reload. Clearing site data removes it.
 - **A second person's data is stored the same way yours is** — their export, name and bodyweight
