@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { backend } from '../backend';
+import { backend, exitDemo, isDemo } from '../backend';
 import type { GenericMapping, WeightUnit } from '../../../src/model/types';
 import { NeedsMappingError, type HeaderPeek } from '../../../src/ingest/parseGenericCsv';
 import { parseWorkoutCsv } from '../../../src/ingest/sources';
@@ -15,6 +15,7 @@ import { INSIGHT_URL, sendToInsight, type HandoffResult } from '../lib/handoff';
 import { downloadText } from '../../../src/ui/download';
 import { useStore } from '../state/store';
 import { DangerZone } from './DangerZone';
+import { InstallCard } from './Install';
 
 type Pending = { text: string; filename: string; peek: HeaderPeek };
 type Outcome = { filename: string; workouts: number; sets: number; replaced: number; from: Date | null; to: Date | null };
@@ -160,6 +161,26 @@ export function AnalyseCard() {
  * the account.
  */
 function AccountCard({ onPrivacy }: { onPrivacy: () => void }) {
+  // The demo has no password to change and no account to delete: leaving it removes it.
+  if (isDemo) {
+    return (
+      <Card title="Demo account" subtitle="Everything here lives in this browser and nowhere else.">
+        <div className="flex flex-wrap gap-2">
+          <Button variant="primary" onClick={() => void exitDemo()}>
+            Exit the demo
+          </Button>
+          <Button variant="ghost" onClick={onPrivacy}>
+            Privacy
+          </Button>
+        </div>
+        <p className="mt-2 text-xs text-faint">Exiting removes the demo data from this browser and takes you to sign-in.</p>
+      </Card>
+    );
+  }
+  return <RealAccountCard onPrivacy={onPrivacy} />;
+}
+
+function RealAccountCard({ onPrivacy }: { onPrivacy: () => void }) {
   const store = useStore();
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -431,6 +452,7 @@ export function Profile({ onPrivacy }: { onPrivacy: () => void }) {
 
       <ImportCard />
 
+      <InstallCard />
       <AccountCard onPrivacy={onPrivacy} />
     </div>
   );

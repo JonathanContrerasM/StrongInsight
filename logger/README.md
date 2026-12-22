@@ -50,6 +50,8 @@ configured.
 - Works with no signal: the app opens from a copy on the device, a workout
   finished offline waits in an outbox and is sent when the connection returns.
 - Installable: "Add to Home Screen" gives it an icon and a full-screen window.
+  The Log tab and Profile show the steps for the device in hand (iPhone,
+  Android or desktop), with a one-tap Install button where the browser offers one.
 - One tap to StrongInsight: "Open in StrongInsight" opens it in a new tab with the
   whole history loaded. The same data can be downloaded as a CSV.
 - Your data is yours: "Download all my data" gives one JSON file with
@@ -59,6 +61,10 @@ configured.
   weigh-ins"), "Delete all my data" empties the account and keeps it (type "delete my
   data"), and "Delete account" removes the account and all of it (type your
   email address).
+- A welcome pop-up on a first visit that explains the two apps and what happens
+  to the data, and a demo: "Try the demo" opens a made-up eight weeks of
+  training with no account and no database (it runs on the in-browser stand-in
+  even when Supabase is configured). Exiting removes it.
 - A privacy page (`#privacy`) that states what is stored and where. It is
   written from what the code does; keep it true when the code changes.
 

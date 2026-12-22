@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { backend } from '../backend';
+import { backend, enterDemo } from '../backend';
 import { Button, Card, Field, Input, Notice } from '../../../src/ui/primitives';
 
 /** Sign in or create an account. One form; the mode is a toggle, not a second page. */
-export function Auth({ onPrivacy }: { onPrivacy: () => void }) {
+export function Auth({ onPrivacy, onHow }: { onPrivacy: () => void; onHow: () => void }) {
   const [mode, setMode] = useState<'in' | 'up' | 'reset'>('in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -110,7 +110,18 @@ export function Auth({ onPrivacy }: { onPrivacy: () => void }) {
             {mode === 'in' ? 'Create an account' : 'Sign in'}
           </button>
         </p>
-        <p className="text-center text-xs text-faint">
+        <div className="border-t border-line pt-4">
+          <Button className="w-full py-2" onClick={enterDemo}>
+            Try the demo, no account needed
+          </Button>
+          <p className="mt-2 text-center text-xs text-faint">
+            Opens a made-up eight weeks of training. Log a workout, then send it to StrongInsight.
+          </p>
+        </div>
+        <p className="flex justify-center gap-4 text-xs text-faint">
+          <button type="button" className="underline-offset-2 hover:underline" onClick={onHow}>
+            How it works
+          </button>
           <button type="button" className="underline-offset-2 hover:underline" onClick={onPrivacy}>
             What is stored, and where
           </button>

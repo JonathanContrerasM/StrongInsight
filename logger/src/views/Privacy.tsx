@@ -70,6 +70,12 @@ export function Privacy({ onBack }: { onBack: () => void }) {
               <li>The app loads no third-party scripts or fonts.</li>
             </ul>
           </Section>
+          <Section title="The demo">
+            <p>
+              &ldquo;Try the demo&rdquo; needs no account and contacts no database. It fills this browser
+              with a made-up training history; exiting the demo removes it.
+            </p>
+          </Section>
           <Section title="StrongInsight">
             <p>
               &ldquo;Open in StrongInsight&rdquo; passes your history from this tab to a StrongInsight

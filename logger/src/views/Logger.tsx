@@ -28,6 +28,7 @@ import { RECORD_LABEL, liveRecords } from '../lib/records';
 import { clock, distanceText, distanceUnit, fromDistance, fromUnit, parseDuration, parseNumber, toDistance, toUnit, weightText } from '../lib/units';
 import { useStore } from '../state/store';
 import { ExercisePicker } from './ExercisePicker';
+import { InstallHint } from './Install';
 import { RestTimer } from './RestTimer';
 import { RoutineList } from './Routines';
 
@@ -140,6 +141,7 @@ function StartScreen() {
           Start an empty workout
         </Button>
       </Card>
+      <InstallHint />
       <RoutineList />
       {store.workouts.length === 0 ? (
         <Notice tone="good" title="Bring your history with you">

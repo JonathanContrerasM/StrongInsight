@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { backend } from './backend';
+import { backend, exitDemo, isDemo } from './backend';
 import type { User } from './model';
 import { BrandMark } from '../../src/ui/BrandMark';
 import { ThemeControl } from '../../src/ui/ThemeControl';
@@ -8,6 +8,8 @@ import { StoreProvider, useStore } from './state/store';
 import { Auth, SetPassword } from './views/Auth';
 import { ExerciseDetail } from './views/ExerciseDetail';
 import { Privacy } from './views/Privacy';
+import { Welcome, useWelcome } from './views/Welcome';
+import { seedDemo } from './lib/demo';
 import { Exercises } from './views/Exercises';
 import { History, WorkoutDetail } from './views/History';
 import { Logger } from './views/Logger';
@@ -132,6 +134,18 @@ function Shell() {
       </header>
 
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 pb-24 pt-5 sm:pb-10">
+        {isDemo && (
+          <div className="mb-4">
+            <Notice title="You are in the demo">
+              A made-up eight weeks of training, kept only in this browser. Try it: start the Push routine on the Log
+              tab, tick a few sets and finish. Then go to Profile and press &ldquo;Open in StrongInsight&rdquo; to see
+              the analysis.{' '}
+              <button type="button" className="font-medium underline underline-offset-2" onClick={() => void exitDemo()}>
+                Exit the demo
+              </button>
+            </Notice>
+          </div>
+        )}
         {store.status === 'loading' && <p className="hud-label py-10 text-center">Loading your training...</p>}
         {store.status === 'error' && (
           <div className="space-y-3">
@@ -214,6 +228,15 @@ export default function App() {
   const [resolving, setResolving] = useState(() => location.hash.includes('access_token='));
   const [recovering, setRecovering] = useState(false);
   const [privacy, setPrivacy] = useState(() => location.hash === '#privacy');
+  const welcome = useWelcome();
+  // The demo account is filled before the store first reads it.
+  const [seeded, setSeeded] = useState(!isDemo);
+  useEffect(() => {
+    if (seeded) return;
+    void seedDemo(backend, new Date())
+      .catch(() => undefined)
+      .finally(() => setSeeded(true));
+  }, [seeded]);
 
   useEffect(() => backend.onAuthChange(setUser), []);
   useEffect(() => {
@@ -242,7 +265,14 @@ export default function App() {
     </header>
   );
 
+  const openPrivacy = () => (location.hash = '#privacy');
+  // Never over the privacy page itself, or over a password reset in progress.
+  const welcomeDialog = welcome.open && !privacy && !recovering && !resolving && (
+    <Welcome signedIn={user !== null} onClose={welcome.hide} onPrivacy={openPrivacy} />
+  );
+
   if (resolving) return <p className="hud-label py-16 text-center">Signing you in...</p>;
+  if (!seeded) return <p className="hud-label py-16 text-center">Setting up the demo...</p>;
   // Readable signed in or out: it is what someone checks before creating an account.
   if (privacy) {
     return (
@@ -256,7 +286,8 @@ export default function App() {
     return (
       <div className="flex min-h-screen flex-col bg-canvas">
         {bar}
-        <Auth onPrivacy={() => (location.hash = '#privacy')} />
+        <Auth onPrivacy={openPrivacy} onHow={welcome.show} />
+        {welcomeDialog}
       </div>
     );
   }
@@ -272,6 +303,7 @@ export default function App() {
     // Keyed by user so nothing from one account can linger in memory for the next.
     <StoreProvider key={user.id} user={user}>
       <Shell />
+      {welcomeDialog}
     </StoreProvider>
   );
 }
