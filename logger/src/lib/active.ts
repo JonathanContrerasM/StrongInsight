@@ -174,20 +174,52 @@ export function cycleType(a: ActiveWorkout, index: number, setIndex: number): Ac
 }
 
 /**
- * Ticking a set that was left blank fills it from the previous session, which
- * is what the greyed "previous" value beside it promises.
+ * Ticking a set accepts the greyed suggestion in every box left empty, which is
+ * what showing it there promises. What was typed is never overwritten.
  */
-export function toggleDone(a: ActiveWorkout, index: number, setIndex: number, previous?: LoggedSet): ActiveWorkout {
-  const s = a.exercises[index]?.sets[setIndex];
-  if (!s) return a;
+export function toggleDone(
+  a: ActiveWorkout,
+  index: number,
+  setIndex: number,
+  suggested?: Pick<LoggedSet, 'weightKg' | 'reps' | 'seconds' | 'distanceKm'>,
+): ActiveWorkout {
+  const e = a.exercises[index];
+  const s = e?.sets[setIndex];
+  if (!e || !s) return a;
   if (s.done) return updateSet(a, index, setIndex, { done: false });
-  const blank = s.weightKg === null && s.reps === null && s.seconds === null && (s.distanceKm ?? null) === null;
+  const mode = e.mode ?? 'reps';
+  // Only the boxes this exercise shows: a value filled into a hidden one could not be seen or cleared.
   return updateSet(a, index, setIndex, {
     done: true,
-    ...(blank && previous
-      ? { weightKg: previous.weightKg, reps: previous.reps, seconds: previous.seconds, distanceKm: previous.distanceKm ?? null }
+    ...(suggested
+      ? {
+          weightKg: s.weightKg ?? (mode === 'distance' ? null : suggested.weightKg),
+          reps: s.reps ?? (mode === 'reps' ? suggested.reps : null),
+          seconds: s.seconds ?? (mode === 'reps' ? null : suggested.seconds),
+          distanceKm: s.distanceKm ?? (mode === 'distance' ? (suggested.distanceKm ?? null) : null),
+        }
       : {}),
   });
+}
+
+/**
+ * The set to go to after one is ticked: the next open set of the exercise, or
+ * in a superset the next exercise of the round. Null when there is none left.
+ */
+export function nextOpenSet(a: ActiveWorkout, index: number, setIndex: number): { exercise: number; set: number } | null {
+  const groups = supersetGroups(a.exercises);
+  const group = groups[index] ?? null;
+  const open = (i: number, from = 0) => a.exercises[i]?.sets.findIndex((s, j) => j >= from && !s.done) ?? -1;
+  if (group !== null) {
+    const members = groups.flatMap((g, i) => (g === group ? [i] : []));
+    const at = members.indexOf(index);
+    for (const i of [...members.slice(at + 1), ...members.slice(0, at)]) {
+      const set = open(i);
+      if (set >= 0) return { exercise: i, set };
+    }
+  }
+  const set = open(index, setIndex + 1);
+  return set >= 0 ? { exercise: index, set } : null;
 }
 
 /**

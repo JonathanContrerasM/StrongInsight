@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { backend, exitDemo, isDemo } from './backend';
 import type { User } from './model';
 import { BrandMark } from '../../src/ui/BrandMark';
@@ -11,10 +11,12 @@ import { ExerciseDetail } from './views/ExerciseDetail';
 import { Privacy } from './views/Privacy';
 import { Welcome, useWelcome } from './views/Welcome';
 import { seedDemo } from './lib/demo';
+import { DockSlot } from './views/Dock';
 import { Exercises } from './views/Exercises';
 import { History, WorkoutDetail } from './views/History';
 import { Logger } from './views/Logger';
 import { Profile } from './views/Profile';
+import { Summary } from './views/Summary';
 
 /**
  * The shell: a header that matches StrongInsight's, four sections, and a bottom
@@ -28,12 +30,16 @@ const TABS = [
   { id: 'profile', label: 'Profile' },
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
-type Route = { tab: Tab; detail: string | null };
+type Route = { tab: Tab; detail: string | null; summary: boolean };
 
 export function routeFromHash(hash: string): Route {
-  const [head, detail] = hash.replace(/^#/, '').split('/');
+  const [head, detail, view] = hash.replace(/^#/, '').split('/');
   const tab = TABS.find((t) => t.id === head)?.id ?? 'log';
-  return { tab, detail: (tab === 'history' || tab === 'exercises') && detail ? decodeURIComponent(detail) : null };
+  return {
+    tab,
+    detail: (tab === 'history' || tab === 'exercises') && detail ? decodeURIComponent(detail) : null,
+    summary: tab === 'history' && view === 'summary',
+  };
 }
 
 function Icon({ tab }: { tab: Tab }) {
@@ -89,15 +95,47 @@ function Shell() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  const go = (tab: Tab, detail?: string) => {
-    location.hash = '#' + tab + (detail ? '/' + encodeURIComponent(detail) : '');
-    window.scrollTo(0, 0);
+  // The page scrolls inside `scroller`, so the browser no longer keeps its place
+  // for Back: remember it per address. Going somewhere on purpose starts at the top.
+  const scroller = useRef<HTMLDivElement>(null);
+  const places = useRef(new Map<string, number>());
+  const address = route.tab + '/' + (route.detail ?? '') + (route.summary ? '/summary' : '');
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = places.current.get(address) ?? 0;
+  }, [address]);
+
+  // iOS scrolls the document itself to lift a field above the keyboard, and does
+  // not always put it back, which leaves the bottom bar stranded mid-screen.
+  useEffect(() => {
+    let timer = 0;
+    const settle = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (!document.activeElement?.matches('input, select, textarea')) window.scrollTo(0, 0);
+      }, 80);
+    };
+    document.addEventListener('focusout', settle);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('focusout', settle);
+    };
+  }, []);
+
+  const go = (tab: Tab, detail?: string, summary = false) => {
+    const to = tab + '/' + (detail ?? '') + (summary ? '/summary' : '');
+    places.current.delete(to);
+    location.hash = '#' + tab + (detail ? '/' + encodeURIComponent(detail) : '') + (summary ? '/summary' : '');
+    // Only when already there: otherwise this would overwrite the place of the page being left.
+    if (to === address) scroller.current?.scrollTo(0, 0);
   };
   const inProgress = store.active !== null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas">
-      <header className="sticky top-0 z-40 border-b border-line bg-canvas/85 backdrop-blur-md">
+    // A column exactly as tall as the screen in which only the middle scrolls. The
+    // bars are not `fixed`: iOS moves fixed elements around when it zooms or shows
+    // the keyboard, and bars that are simply last in the column cannot go anywhere.
+    <div className="group/shell flex min-h-0 flex-1 flex-col">
+      <header className="z-40 shrink-0 border-b border-line bg-canvas">
         <div className="mx-auto flex h-14 w-full max-w-2xl items-center gap-3 px-4">
           <div className="flex shrink-0 items-center gap-2.5">
             <BrandMark />
@@ -134,65 +172,80 @@ function Shell() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 pb-24 pt-5 sm:pb-10">
-        {isDemo && (
-          <div className="mb-4">
-            <Notice title="You are in the demo">
-              A made-up eight weeks of training, kept only in this browser. Try it: start the Push routine on the Log
-              tab, tick a few sets and finish. Then go to Profile and press &ldquo;Open in StrongInsight&rdquo; to see
-              the analysis.{' '}
-              <button type="button" className="font-medium underline underline-offset-2" onClick={() => void exitDemo()}>
-                Exit the demo
-              </button>
-            </Notice>
-          </div>
-        )}
-        {store.status === 'loading' && <p className="hud-label py-10 text-center">Loading your training...</p>}
-        {store.status === 'error' && (
-          <div className="space-y-3">
-            <Notice tone="danger" title="Your data could not be loaded">
-              {store.error}
-            </Notice>
-            <div className="flex gap-2">
-              <Button onClick={store.reload}>Try again</Button>
-              <Button variant="ghost" onClick={() => void backend.signOut()}>
-                Sign out
-              </Button>
+      <div
+        ref={scroller}
+        onScroll={(e) => places.current.set(address, e.currentTarget.scrollTop)}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+      >
+        <main className="mx-auto w-full max-w-2xl px-4 pb-8 pt-5">
+          {isDemo && (
+            <div className="mb-4">
+              <Notice title="You are in the demo">
+                A made-up eight weeks of training, kept only in this browser. Try it: start the Push routine on the Log
+                tab, tick a few sets and finish. Then go to Profile and press &ldquo;Open in StrongInsight&rdquo; to see
+                the analysis.{' '}
+                <button type="button" className="font-medium underline underline-offset-2" onClick={() => void exitDemo()}>
+                  Exit the demo
+                </button>
+              </Notice>
             </div>
-          </div>
-        )}
-        {store.status === 'ready' && (
-          <>
-            {(store.offline || store.pending > 0) && (
-              <div className="mb-4">
-                <Notice title={store.pending > 0 ? 'Waiting to sync' : 'Offline'}>
-                  {store.pending > 0
-                    ? store.pending + (store.pending === 1 ? ' workout is' : ' workouts are') +
-                      ' saved on this device and will be sent when the connection is back.'
-                    : 'Showing the copy saved on this device. You can log a workout; it will be sent when the connection is back.'}
-                </Notice>
+          )}
+          {store.status === 'loading' && <p className="hud-label py-10 text-center">Loading your training...</p>}
+          {store.status === 'error' && (
+            <div className="space-y-3">
+              <Notice tone="danger" title="Your data could not be loaded">
+                {store.error}
+              </Notice>
+              <div className="flex gap-2">
+                <Button onClick={store.reload}>Try again</Button>
+                <Button variant="ghost" onClick={() => void backend.signOut()}>
+                  Sign out
+                </Button>
               </div>
-            )}
-            {route.tab === 'log' && <Logger onFinished={(id) => go('history', id)} />}
-            {route.tab === 'history' &&
-              (route.detail ? (
-                <WorkoutDetail id={route.detail} onBack={() => go('history')} onEdit={() => go('log')} />
-              ) : (
-                <History onOpen={(id) => go('history', id)} />
-              ))}
-            {route.tab === 'exercises' &&
-              (route.detail ? (
-                <ExerciseDetail name={route.detail} onBack={() => go('exercises')} onOpenWorkout={(id) => go('history', id)} />
-              ) : (
-                <Exercises onOpen={(name) => go('exercises', name)} />
-              ))}
-            {route.tab === 'profile' && <Profile onPrivacy={() => (location.hash = '#privacy')} />}
-          </>
-        )}
-      </main>
+            </div>
+          )}
+          {store.status === 'ready' && (
+            <>
+              {(store.offline || store.pending > 0) && (
+                <div className="mb-4">
+                  <Notice title={store.pending > 0 ? 'Waiting to sync' : 'Offline'}>
+                    {store.pending > 0
+                      ? store.pending + (store.pending === 1 ? ' workout is' : ' workouts are') +
+                        ' saved on this device and will be sent when the connection is back.'
+                      : 'Showing the copy saved on this device. You can log a workout; it will be sent when the connection is back.'}
+                  </Notice>
+                </div>
+              )}
+              {route.tab === 'log' && <Logger onFinished={(id, edited) => go('history', id, !edited)} />}
+              {route.tab === 'history' &&
+                (route.detail && route.summary ? (
+                  <Summary id={route.detail} onDetails={() => go('history', route.detail as string)} onDone={() => go('history')} />
+                ) : route.detail ? (
+                  <WorkoutDetail
+                    id={route.detail}
+                    onBack={() => go('history')}
+                    onEdit={() => go('log')}
+                    onSummary={() => go('history', route.detail as string, true)}
+                  />
+                ) : (
+                  <History onOpen={(id) => go('history', id)} />
+                ))}
+              {route.tab === 'exercises' &&
+                (route.detail ? (
+                  <ExerciseDetail name={route.detail} onBack={() => go('exercises')} onOpenWorkout={(id) => go('history', id)} />
+                ) : (
+                  <Exercises onOpen={(name) => go('exercises', name)} />
+                ))}
+              {route.tab === 'profile' && <Profile onPrivacy={() => (location.hash = '#privacy')} />}
+            </>
+          )}
+        </main>
+      </div>
+
+      <DockSlot />
 
       <nav
-        className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas/95 backdrop-blur-md sm:hidden"
+        className="safe-bottom z-40 shrink-0 border-t border-line bg-canvas group-has-[[data-keypad]]/shell:hidden sm:hidden"
         aria-label="Sections"
       >
         <div className="mx-auto grid max-w-2xl grid-cols-4">
@@ -317,22 +370,24 @@ export default function App() {
   return (
     // Keyed by user so nothing from one account can linger in memory for the next.
     <StoreProvider key={user.id} user={user}>
-      {linkOutcome && (
-        <div className="mx-auto w-full max-w-2xl px-4 pt-3">
-          <Notice
-            tone={linkOutcome === 'other-account' ? 'warn' : 'good'}
-            title={linkOutcome === 'other-account' ? 'A sign-in link was ignored' : 'Signed in by link'}
-          >
-            {linkOutcome === 'other-account'
-              ? 'The link you opened belongs to a different account. You are still signed in as ' + user.email + '. To switch accounts, sign out first.'
-              : 'You are signed in as ' + user.email + '. If that is not your account, sign out now.'}{' '}
-            <button type="button" className="underline underline-offset-2" onClick={() => setLinkOutcome(null)}>
-              Dismiss
-            </button>
-          </Notice>
-        </div>
-      )}
-      <Shell />
+      <div className="flex h-dvh flex-col overflow-hidden bg-canvas">
+        {linkOutcome && (
+          <div className="mx-auto w-full max-w-2xl shrink-0 px-4 pb-3 pt-3">
+            <Notice
+              tone={linkOutcome === 'other-account' ? 'warn' : 'good'}
+              title={linkOutcome === 'other-account' ? 'A sign-in link was ignored' : 'Signed in by link'}
+            >
+              {linkOutcome === 'other-account'
+                ? 'The link you opened belongs to a different account. You are still signed in as ' + user.email + '. To switch accounts, sign out first.'
+                : 'You are signed in as ' + user.email + '. If that is not your account, sign out now.'}{' '}
+              <button type="button" className="underline underline-offset-2" onClick={() => setLinkOutcome(null)}>
+                Dismiss
+              </button>
+            </Notice>
+          </div>
+        )}
+        <Shell />
+      </div>
       {welcomeDialog}
     </StoreProvider>
   );
