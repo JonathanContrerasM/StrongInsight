@@ -1,6 +1,7 @@
 import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
 
-const WIDTH = 56;
+/** The remove button is as wide as the tick beside it (2.25rem), plus the row's own gap. */
+const WIDTH = 40;
 /** Movement before a touch is read as a swipe rather than a tap or a scroll. */
 const SLOP = 8;
 
@@ -47,7 +48,7 @@ export function SwipeRow({
       swiped.current = true;
       e.currentTarget.setPointerCapture?.(e.pointerId);
     }
-    setDrag(Math.max(-WIDTH * 1.4, Math.min(0, s.base + dx)));
+    setDrag(Math.max(-WIDTH, Math.min(0, s.base + dx)));
   };
   const onEnd = () => {
     if (start.current?.swiping && drag !== null) onOpenChange(drag < -WIDTH / 2);
@@ -65,7 +66,7 @@ export function SwipeRow({
         }}
         onClick={onRemove}
         className={
-          'absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-md bg-danger text-surface ' +
+          'absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-md bg-danger text-surface ' +
           (offset === 0 ? 'opacity-0' : '')
         }
       >

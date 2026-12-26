@@ -358,3 +358,20 @@
     }
   }
 }
+
+/* No double-tap zoom: tapping quickly is not a request to zoom. Pinching still works. */
+html {
+  touch-action: manipulation;
+}
+
+/*
+ * iOS zooms the whole page into any field whose text is under 16px, and stays
+ * zoomed. Outside every layer, so it beats the text-sm on the shared controls.
+ */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+}

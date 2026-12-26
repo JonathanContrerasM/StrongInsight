@@ -15,6 +15,8 @@ import { DockSlot } from './views/Dock';
 import { Exercises } from './views/Exercises';
 import { History, WorkoutDetail } from './views/History';
 import { Logger } from './views/Logger';
+import { RestTimer } from './views/RestTimer';
+import { loadRest, storeRest, type Rest } from './lib/rest';
 import { Profile } from './views/Profile';
 import { Summary } from './views/Summary';
 
@@ -130,6 +132,16 @@ function Shell() {
   };
   const inProgress = store.active !== null;
 
+  // Held here rather than by the Log tab, so it survives a look at another one.
+  const userId = store.user.id;
+  const [rest, setRestState] = useState<Rest | null>(() => loadRest(userId, Date.now()));
+  const setRest = (next: Rest | null) => {
+    setRestState(next);
+    storeRest(userId, next);
+  };
+  // A rest ends with its workout, however that ended.
+  const resting = rest !== null && rest.workoutId === store.active?.id ? rest : null;
+
   return (
     // A column exactly as tall as the screen in which only the middle scrolls. The
     // bars are not `fixed`: iOS moves fixed elements around when it zooms or shows
@@ -216,7 +228,7 @@ function Shell() {
                   </Notice>
                 </div>
               )}
-              {route.tab === 'log' && <Logger onFinished={(id, edited) => go('history', id, !edited)} />}
+              {route.tab === 'log' && <Logger onRest={setRest} onFinished={(id, edited) => go('history', id, !edited)} />}
               {route.tab === 'history' &&
                 (route.detail && route.summary ? (
                   <Summary id={route.detail} onDetails={() => go('history', route.detail as string)} onDone={() => go('history')} />
@@ -243,6 +255,11 @@ function Shell() {
       </div>
 
       <DockSlot />
+      <RestTimer
+        endsAt={resting?.endsAt ?? null}
+        total={resting?.total ?? 0}
+        onChange={(endsAt) => setRest(endsAt === null || !resting ? null : { ...resting, endsAt })}
+      />
 
       <nav
         className="safe-bottom z-40 shrink-0 border-t border-line bg-canvas group-has-[[data-keypad]]/shell:hidden sm:hidden"
