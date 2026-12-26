@@ -26,6 +26,7 @@ import { newId } from '../lib/ids';
 import { pressKey, stepValue, type PadKind } from '../lib/keypad';
 import { exerciseSessions, modeFor, previousSets, setsBefore } from '../lib/library';
 import { BAR, platesPerSide, warmupSets } from '../lib/plates';
+import type { Rest } from '../lib/rest';
 import { RECORD_LABEL, liveRecords } from '../lib/records';
 import { suggestSets } from '../lib/suggest';
 import { clock, distanceText, distanceUnit, fromDistance, fromUnit, parseDuration, parseNumber, toDistance, toUnit, weightText } from '../lib/units';
@@ -34,7 +35,6 @@ import { CompareLine, loadBaseline, storeBaseline } from './CompareLine';
 import { ExercisePicker } from './ExercisePicker';
 import { InstallHint } from './Install';
 import { Keypad, usesKeypad } from './Keypad';
-import { RestTimer } from './RestTimer';
 import { RoutineList } from './Routines';
 import { RpeInfo } from './RpeInfo';
 import { SwipeRow } from './SwipeRow';
@@ -240,14 +240,13 @@ function PlatePanel({ targetKg, unit }: { targetKg: number | null; unit: WeightU
   );
 }
 
-export function Logger({ onFinished }: { onFinished: (id: string, edited: boolean) => void }) {
+export function Logger({ onFinished, onRest }: { onFinished: (id: string, edited: boolean) => void; onRest: (rest: Rest) => void }) {
   const store = useStore();
   const { active, setActive } = store;
   const unit = store.profile.unit;
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [rest, setRest] = useState<{ endsAt: number; total: number } | null>(null);
   const [menu, setMenu] = useState<number | null>(null);
   const [plates, setPlates] = useState<number | null>(null);
   const [baseline, setBaseline] = useState(loadBaseline);
@@ -353,7 +352,7 @@ export function Logger({ onFinished }: { onFinished: (id: string, edited: boolea
     // Inside a superset the rest comes after the LAST exercise of the round.
     const midSuperset = active.exercises[i]?.linkNext === true && i < active.exercises.length - 1;
     if (!midSuperset && store.profile.restSeconds > 0) {
-      setRest({ endsAt: Date.now() + store.profile.restSeconds * 1000, total: store.profile.restSeconds });
+      onRest({ workoutId: active.id, endsAt: Date.now() + store.profile.restSeconds * 1000, total: store.profile.restSeconds });
     }
   };
 
@@ -384,7 +383,10 @@ export function Logger({ onFinished }: { onFinished: (id: string, edited: boolea
   const onPadKey = (key: string) => {
     const el = pad && findCell(pad);
     if (!el) return;
-    typeInto(el, pressKey(el.value, key, fresh.current));
+    const text = pressKey(el.value, key, fresh.current);
+    // RPE stops at 10; a "85" shown but not saved would be worse than a key that does nothing.
+    if (pad.field === 'rpe' && (parseNumber(text) ?? 0) > 10) return;
+    typeInto(el, text);
     fresh.current = false;
   };
   const onPadStep = (by: -1 | 1) => {
@@ -398,15 +400,15 @@ export function Logger({ onFinished }: { onFinished: (id: string, edited: boolea
   };
 
   /**
-   * Next, from the pad or Enter on a keyboard: load, then reps, then the set is
-   * ticked, the rest starts, and the next open set is ready to fill.
+   * Next, from the pad or Enter on a keyboard: load, then reps, then
+   * RPE (which may stay empty), then the set is ticked, the rest starts, and the next open set is ready to fill.
    */
   const next = (cell: CellRef) => {
     const { exercise: i, set: j } = cell;
     const s = active.exercises[i]?.sets[j];
     if (!s) return;
-    if (cell.field === 'load') {
-      findCell({ ...cell, field: 'count' })?.focus();
+    if (cell.field !== 'rpe') {
+      findCell({ ...cell, field: cell.field === 'load' ? 'count' : 'rpe' })?.focus();
       return;
     }
     let after = active;
@@ -771,17 +773,11 @@ export function Logger({ onFinished }: { onFinished: (id: string, edited: boolea
         {active.editing ? 'Discard changes' : 'Discard workout'}
       </Button>
 
-      <RestTimer
-        endsAt={rest?.endsAt ?? null}
-        total={rest?.total ?? 0}
-        onChange={(endsAt) => setRest((r) => (endsAt === null || !r ? null : { ...r, endsAt }))}
-      />
-
       {pad && padSet && (
         <Keypad
           kind={padKind(pad)}
           unitLabel={padKind(pad) === 'weight' ? unit : padKind(pad) === 'distance' ? distanceUnit(unit) : ''}
-          nextLabel={pad.field === 'load' || padSet.done ? 'Next' : 'Set done ✓'}
+          nextLabel={pad.field !== 'rpe' || padSet.done ? 'Next' : 'Set done ✓'}
           onKey={onPadKey}
           onStep={onPadStep}
           onNext={() => next(pad)}

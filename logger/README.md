@@ -38,8 +38,8 @@ configured.
   was logged before; "Options" on the exercise changes it.
 - Pick several exercises in one go: tapping ticks them, "Add" adds them in the order tapped.
 - A number pad of the app's own on phones, because a web page cannot add a "Next" key to the
-  system keyboard. Next goes from weight to reps, then ticks the set, starts the rest and moves to the next
-  open set. With a real keyboard, Enter does the same.
+  system keyboard. Next goes from weight to reps to RPE (which can stay empty), then ticks the set, starts
+  the rest and moves to the next open set. With a real keyboard, Enter does the same.
 - The greyed numbers in an empty set follow the working set above it; the first set (and warm-ups and drop
   sets) offer last time's. Ticking accepts them in any box left empty.
 - Each exercise compared with last time or the average of the last ten sessions, at the same number of

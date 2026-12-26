@@ -43,6 +43,7 @@ export async function clearDeviceCopy(userId: string): Promise<void> {
   try {
     localStorage.removeItem(KEY + userId);
     localStorage.removeItem('stronglog:active:' + userId);
+    localStorage.removeItem('stronglog:rest:' + userId);
   } catch {
     /* storage blocked */
   }
