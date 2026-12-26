@@ -70,7 +70,17 @@ export function History({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
-export function WorkoutDetail({ id, onBack, onEdit }: { id: string; onBack: () => void; onEdit: () => void }) {
+export function WorkoutDetail({
+  id,
+  onBack,
+  onEdit,
+  onSummary,
+}: {
+  id: string;
+  onBack: () => void;
+  onEdit: () => void;
+  onSummary: () => void;
+}) {
   const store = useStore();
   const [error, setError] = useState<string | null>(null);
   const [savedRoutine, setSavedRoutine] = useState(false);
@@ -110,9 +120,14 @@ export function WorkoutDetail({ id, onBack, onEdit }: { id: string; onBack: () =
 
   return (
     <div className="space-y-3">
-      <Button variant="ghost" size="sm" onClick={onBack}>
-        ← History
-      </Button>
+      <div className="flex justify-between">
+        <Button variant="ghost" size="sm" onClick={onBack}>
+          ← History
+        </Button>
+        <Button size="sm" onClick={onSummary}>
+          Summary
+        </Button>
+      </div>
       <div className="px-1">
         <div className="flex items-center gap-2">
           <h1 className="min-w-0 flex-1 truncate text-xl font-bold text-ink">{w.title}</h1>

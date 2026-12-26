@@ -161,9 +161,12 @@ function RoutineEditor({ initial, onClose }: { initial: Routine | null; onClose:
       {picking && (
         <ExercisePicker
           onClose={() => setPicking(false)}
-          onPick={(picked) => {
-            const mode = modeFor(store.workouts, picked);
-            setExercises((l) => [...l, { name: picked, notes: '', sets: ['normal', 'normal', 'normal'], ...(mode === 'reps' ? {} : { mode }) }]);
+          onAdd={(names) => {
+            const added = names.map((name): Routine['exercises'][number] => {
+              const mode = modeFor(store.workouts, name);
+              return { name, notes: '', sets: ['normal', 'normal', 'normal'], ...(mode === 'reps' ? {} : { mode }) };
+            });
+            setExercises((l) => [...l, ...added]);
             setPicking(false);
           }}
         />

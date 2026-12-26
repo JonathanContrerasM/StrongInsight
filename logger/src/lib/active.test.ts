@@ -41,10 +41,10 @@ describe('the workout in progress', () => {
 
     a = toggleDone(a, 0, 0, done(82.5, 6));
     expect(a.exercises[0]?.sets[0]).toMatchObject({ weightKg: 82.5, reps: 6, done: true });
-    // A set the user typed into is never overwritten by the previous value.
+    // What was typed is never overwritten; the box left empty takes its greyed suggestion.
     let b = updateSet(addExercise(startWorkout('w', at), 'Bench'), 0, 0, { reps: 3 });
     b = toggleDone(b, 0, 0, done(82.5, 6));
-    expect(b.exercises[0]?.sets[0]).toMatchObject({ weightKg: null, reps: 3, done: true });
+    expect(b.exercises[0]?.sets[0]).toMatchObject({ weightKg: 82.5, reps: 3, done: true });
     expect(toggleDone(b, 0, 0).exercises[0]?.sets[0]?.done).toBe(false);
   });
 

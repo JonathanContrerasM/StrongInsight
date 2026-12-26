@@ -36,6 +36,17 @@ configured.
 - Timed and distance exercises: a plank is logged in minutes and seconds, a run
   in kilometres (miles on an account set to lb) and time. The app guesses from the name and from how the lift
   was logged before; "Options" on the exercise changes it.
+- Pick several exercises in one go: tapping ticks them, "Add" adds them in the order tapped.
+- A number pad of the app's own on phones, because a web page cannot add a "Next" key to the
+  system keyboard. Next goes from weight to reps, then ticks the set, starts the rest and moves to the next
+  open set. With a real keyboard, Enter does the same.
+- The greyed numbers in an empty set follow the working set above it; the first set (and warm-ups and drop
+  sets) offer last time's. Ticking accepts them in any box left empty.
+- Each exercise compared with last time or the average of the last ten sessions, at the same number of
+  working sets.
+- Swipe a set to the left to remove it.
+- A summary after "Finish" (workout number, time, total weight, best sets, records, muscles worked), also
+  reachable from any workout in the history.
 - Supersets: link an exercise with the one after it. The rest timer waits for
   the last exercise of the round.
 - Records called as they happen: a heavier load, a better estimated 1RM, or
