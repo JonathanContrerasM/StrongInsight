@@ -109,6 +109,28 @@ Deploying: a static Vite build. Set the project's root directory to `logger`,
 keep "include files outside the root directory" on (the build imports
 `../src`), and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY`.
 
+### Rest notifications (optional)
+
+"Rest over" on a locked phone. After running `schema.sql`:
+
+1. In the Supabase dashboard, open Edge Functions and deploy a new function
+   named exactly `rest-alert` with the contents of
+   [`supabase/functions/rest-alert/index.ts`](supabase/functions/rest-alert/index.ts).
+2. In that function's settings, switch **Verify JWT off** and save. Check it
+   again after redeploying. (The function checks its own secret; see the file.)
+3. In StrongLog, under Profile, "Turn on", then "Send a test" and lock the phone.
+
+There are no keys to create: the function makes its own on the first call and
+keeps them in `push_config`, which no signed-in user can read. On an iPhone this
+needs iOS 16.4 and StrongLog opened from the Home Screen.
+
+How it works: ticking a set writes one row to `rest_alerts` (when, and where the
+device is reached). A database job looks every five seconds for rests about to
+end and hands them to the function, which waits for the exact moment, takes the
+row and sends. Skipping deletes the row and +15 moves it, so neither sends a stale
+alert. If nothing arrives, look at the function's logs, then at
+`select * from net._http_response order by created desc limit 5;`.
+
 ## Security
 
 What protects an account's data, and where each piece lives:
@@ -156,9 +178,8 @@ That outbox is the only write that succeeds offline. Importing, deleting,
 editing the profile, routines and bodyweight entries all report the failure
 instead: showing them as saved when they were not would be worse than an error.
 
-The rest timer can only signal while the page is on screen. A web page cannot
-alert through a locked phone; that is the one thing a native app would do
-better.
+The rest timer beeps while the page is on screen. A locked phone is reached by
+a notification, which needs a connection at the moment the set is ticked.
 
 ## The hand-off to StrongInsight
 

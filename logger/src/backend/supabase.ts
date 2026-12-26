@@ -8,7 +8,7 @@ import {
   type WorkoutDoc,
 } from '../model';
 import { browserAuthenticator, type Authenticator, type Json } from '../lib/webauthn';
-import { BackendError, type Backend, type Passkey } from './types';
+import { BackendError, type Backend, type Passkey, type RestAlert } from './types';
 
 /**
  * Supabase, spoken to directly over its two HTTP APIs: GoTrue for accounts
@@ -362,10 +362,11 @@ export class SupabaseBackend implements Backend {
 
   // --- rows ------------------------------------------------------------------
 
-  private async rest(method: string, path: string, body?: unknown, prefer?: string): Promise<Response> {
+  private async rest(method: string, path: string, body?: unknown, prefer?: string, keepalive = false): Promise<Response> {
     const token = await this.freshToken();
     const res = await fetch(this.url + '/rest/v1/' + path, {
       method,
+      keepalive,
       headers: {
         apikey: this.key,
         Authorization: 'Bearer ' + token,
@@ -407,6 +408,42 @@ export class SupabaseBackend implements Backend {
         updated_at: new Date(this.now()).toISOString(),
       },
     ]);
+  }
+
+  async restAlertKey(): Promise<string> {
+    let res: Response;
+    try {
+      res = await fetch(this.url + '/functions/v1/rest-alert', { headers: { apikey: this.key } });
+    } catch {
+      // A function that is not there answers without the headers a browser insists on, which looks like no network.
+      throw new BackendError('The notification service could not be reached. Check your connection, and that the rest-alert function is deployed.');
+    }
+    if (!res.ok) throw await errorFrom(res);
+    return ((await res.json()) as { publicKey: string }).publicKey;
+  }
+
+  /** `keepalive`: ticking a set and locking the phone at once must not cut the request off. */
+  async setRestAlert(alert: RestAlert | null): Promise<void> {
+    const id = this.session?.user.id;
+    if (!id) throw new BackendError('You are signed out.', 401);
+    try {
+      if (alert === null) {
+        await this.rest('DELETE', 'rest_alerts?user_id=eq.' + encodeURIComponent(id), undefined, undefined, true);
+        return;
+      }
+      await this.rest(
+        'POST',
+        'rest_alerts?on_conflict=user_id',
+        [{ user_id: id, endpoint: alert.endpoint, ends_at: new Date(alert.endsAt).toISOString(), claimed_at: null }],
+        'resolution=merge-duplicates,return=minimal',
+        true,
+      );
+    } catch (err) {
+      if (err instanceof BackendError && err.status === 404) {
+        throw new BackendError('Notifications need the latest database schema: run supabase/schema.sql again.', 404);
+      }
+      throw err;
+    }
   }
 
   async listWorkouts(): Promise<WorkoutDoc[]> {

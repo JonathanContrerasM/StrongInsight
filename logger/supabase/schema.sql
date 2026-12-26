@@ -1,6 +1,6 @@
 -- StrongLog schema. Run once in the Supabase SQL editor (safe to run again).
 --
--- Five tables, each row owned by one user. Row-level security is on for all of
+-- Every table but one (push_config, for the server only) holds rows owned by one user. Row-level security is on for all of
 -- them and every policy is "your own rows only": the publishable key in the
 -- browser bundle can do nothing without a signed-in user's token, and with one
 -- it can only reach that user's rows.
@@ -142,6 +142,97 @@ grant select, insert, update, delete
 revoke all
   on public.profiles, public.workouts, public.exercises, public.routines, public.bodyweight
   from anon;
+
+-- ---------------------------------------------------------------------------
+-- "Rest over" notifications. These need the Edge Function in
+-- functions/rest-alert as well; without it, everything here just stays idle.
+--
+-- A rest in progress is one row, removed the moment its notification is sent,
+-- or when the rest is skipped. Every few seconds the database looks for rests
+-- about to end and hands them to the function, which waits for the exact
+-- moment and sends.
+-- ---------------------------------------------------------------------------
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+
+create table if not exists public.rest_alerts (
+  user_id    uuid primary key default auth.uid() references auth.users (id) on delete cascade,
+  -- Where the browser's push service reaches the device. Only the known services: the server posts to it.
+  endpoint   text not null,
+  ends_at    timestamptz not null,
+  -- Set once handed to the function; back to null when the rest is moved.
+  claimed_at timestamptz
+);
+alter table public.rest_alerts drop constraint if exists rest_alerts_endpoint;
+alter table public.rest_alerts add  constraint rest_alerts_endpoint check (
+  char_length(endpoint) <= 1000 and endpoint ~
+  '^https://([a-z0-9-]+\.push\.apple\.com|fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.notify\.windows\.com)/'
+) not valid;
+
+alter table public.rest_alerts enable row level security;
+drop policy if exists "own rest alert" on public.rest_alerts;
+create policy "own rest alert" on public.rest_alerts
+  for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+revoke all on public.rest_alerts from anon;
+grant select, insert, update, delete on public.rest_alerts to authenticated, service_role;
+
+-- One row the function fills in on its first call: its address and its keys.
+-- Row-level security with no policy: no signed-in user can read it.
+create table if not exists public.push_config (
+  id          integer primary key default 1 check (id = 1),
+  secret      text not null default replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
+  url         text,
+  public_key  text,
+  private_key jsonb,
+  tokens      jsonb not null default '{}'::jsonb
+);
+insert into public.push_config (id) values (1) on conflict (id) do nothing;
+alter table public.push_config enable row level security;
+revoke all on public.push_config from anon, authenticated;
+grant select, update on public.push_config to service_role;
+
+create or replace function public.send_due_rest_alerts()
+returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+  config public.push_config;
+  due    jsonb;
+begin
+  select * into config from public.push_config where id = 1;
+  if config.url is null then
+    return;
+  end if;
+  -- Left over from a send that failed. A rest this old helps nobody.
+  delete from public.rest_alerts where ends_at < now() - interval '5 minutes';
+  with claimed as (
+    update public.rest_alerts set claimed_at = now()
+    where claimed_at is null and ends_at <= now() + interval '8 seconds'
+    returning user_id, ends_at
+  )
+  select jsonb_agg(jsonb_build_object('user_id', user_id, 'ends_at', ends_at)) into due from claimed;
+  if due is not null then
+    perform net.http_post(
+      url     := config.url,
+      body    := jsonb_build_object('alerts', due),
+      headers := jsonb_build_object('Content-Type', 'application/json', 'x-alert-secret', config.secret),
+      timeout_milliseconds := 10000
+    );
+  end if;
+end;
+$$;
+revoke all on function public.send_due_rest_alerts() from public, anon, authenticated;
+
+-- Scheduling under a name that exists replaces it, so this is safe to run again.
+select cron.schedule('stronglog-rest-alerts', '5 seconds', 'select public.send_due_rest_alerts()');
+-- pg_cron logs every run; every five seconds adds up, so keep one day of it.
+select cron.schedule('stronglog-rest-alerts-log', '17 3 * * *', $$
+  delete from cron.job_run_details
+  where end_time < now() - interval '1 day'
+    and jobid in (select jobid from cron.job where jobname like 'stronglog-rest-alerts%')
+$$);
 
 -- Tell the API (PostgREST) to re-read the tables now, so a column added above
 -- -- routines.folder, say -- is usable straight away rather than after its
