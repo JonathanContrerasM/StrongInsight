@@ -9,8 +9,8 @@ import { Docked } from './Dock';
  * It counts to a wall-clock END TIME rather than decrementing a number, so it
  * stays right when the phone sleeps or the tab is in the background and timers
  * are throttled. When it reaches zero it vibrates and beeps once -- but only if
- * the page is awake to do so: a web page cannot alert through a locked screen,
- * which is the one thing a native app would do better here.
+ * the page is awake to do so. A locked phone is reached by the notification
+ * instead (lib/push.ts), which the server sends.
  */
 function signal(): void {
   try {

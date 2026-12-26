@@ -54,6 +54,14 @@ export interface Backend {
   getProfile(): Promise<Profile>;
   saveProfile(profile: Profile): Promise<void>;
 
+  /**
+   * The "Rest over" notification. Absent on a backend with no server to send
+   * one. The key is what the browser subscribes with; an alert replaces the one
+   * before it, and null withdraws it.
+   */
+  restAlertKey?(): Promise<string>;
+  setRestAlert?(alert: RestAlert | null): Promise<void>;
+
   /** Oldest first. */
   listWorkouts(): Promise<WorkoutDoc[]>;
   /** Insert or overwrite by id. */
@@ -80,6 +88,9 @@ export interface Backend {
 /** A failure worth showing the user as-is. */
 /** One passkey registered to the account. `name` is what the server made of the device, e.g. "iCloud Keychain". */
 export type Passkey = { id: string; name: string; createdAt: string; lastUsedAt: string | null };
+
+/** Where the device is reached, and when (epoch ms). */
+export type RestAlert = { endpoint: string; endsAt: number };
 
 /** Shortest password the app lets someone choose. Supabase has its own minimum; set it to match. */
 export const MIN_PASSWORD = 8;

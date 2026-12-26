@@ -10,7 +10,7 @@ import { Button, Card } from '../../../src/ui/primitives';
  */
 const OPERATOR = (import.meta.env.VITE_OPERATOR_NAME as string | undefined) ?? 'the operator of this site';
 const CONTACT = import.meta.env.VITE_OPERATOR_CONTACT as string | undefined;
-export const PRIVACY_UPDATED = '2026-12-21';
+export const PRIVACY_UPDATED = '2026-12-26';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -52,6 +52,10 @@ export function Privacy({ onBack }: { onBack: () => void }) {
               <li>Your profile: a display name if you give one, your weight unit and rest-timer setting.</li>
               <li>Your workouts: date and time, exercises, sets, weights, reps, notes.</li>
               <li>Your routines, the exercises you define, and your bodyweight entries.</li>
+              <li>
+                If you turn on rest notifications: while a rest is running, when it ends and the address your
+                browser&rsquo;s maker gave this device for notifications. Both are deleted when the rest is over.
+              </li>
             </ul>
             <p>
               Bodyweight and training history can say something about your health. They are stored
@@ -65,6 +69,13 @@ export function Privacy({ onBack }: { onBack: () => void }) {
               one account&rsquo;s rows to another. A copy is also kept in this browser so the app
               works without a connection; signing out of a shared device does not erase that copy,
               so do not use StrongLog on a device you do not trust.
+            </p>
+          </Section>
+          <Section title="Rest notifications">
+            <p>
+              Off unless you turn them on under Profile. A notification reaches your device through the
+              service of whoever makes your browser: Apple, Google, Mozilla or Microsoft. It is sent empty, so
+              that service can see that StrongLog notified your device and when, but nothing about your training.
             </p>
           </Section>
           <Section title="What is not done">

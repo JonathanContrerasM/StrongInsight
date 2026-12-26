@@ -62,3 +62,28 @@ self.addEventListener('fetch', (event) => {
     ),
   );
 });
+
+/*
+ * The "Rest over" notification. The push that arrives is empty on purpose, so
+ * the push service learns nothing; the words are here. Every push must show
+ * something: a browser takes the permission away from a site that stays silent.
+ */
+self.addEventListener('push', (event) => {
+  event.waitUntil(
+    self.registration.showNotification('Rest over', {
+      body: 'Time for your next set.',
+      icon: './icon-192.png',
+      tag: 'rest',
+      renotify: true,
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: 'window' })
+      .then((open) => (open[0] ? open[0].focus() : self.clients.openWindow('./#log'))),
+  );
+});

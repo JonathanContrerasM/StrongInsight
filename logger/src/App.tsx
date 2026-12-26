@@ -16,6 +16,7 @@ import { Exercises } from './views/Exercises';
 import { History, WorkoutDetail } from './views/History';
 import { Logger } from './views/Logger';
 import { RestTimer } from './views/RestTimer';
+import { disablePush, latestOnly, sendRestAlert } from './lib/push';
 import { loadRest, storeRest, type Rest } from './lib/rest';
 import { Profile } from './views/Profile';
 import { Summary } from './views/Summary';
@@ -31,6 +32,9 @@ const TABS = [
   { id: 'exercises', label: 'Exercises' },
   { id: 'profile', label: 'Profile' },
 ] as const;
+
+const syncRestAlert = latestOnly((endsAt: number | null) => sendRestAlert(backend, endsAt));
+
 type Tab = (typeof TABS)[number]['id'];
 type Route = { tab: Tab; detail: string | null; summary: boolean };
 
@@ -141,6 +145,25 @@ function Shell() {
   };
   // A rest ends with its workout, however that ended.
   const resting = rest !== null && rest.workoutId === store.active?.id ? rest : null;
+
+  // The server is told when the rest ends, for the notification it sends to a
+  // locked phone. If the app is on screen at that moment it beeps by itself, so
+  // the notification is withdrawn.
+  const restEndsAt = resting?.endsAt ?? null;
+  const announced = useRef(false);
+  useEffect(() => {
+    if (restEndsAt === null) {
+      if (announced.current) syncRestAlert(null);
+      announced.current = false;
+      return;
+    }
+    announced.current = true;
+    syncRestAlert(restEndsAt);
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState === 'visible') syncRestAlert(null);
+    }, Math.max(0, restEndsAt - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [restEndsAt]);
 
   return (
     // A column exactly as tall as the screen in which only the middle scrolls. The
@@ -317,6 +340,8 @@ export default function App() {
       backend.onAuthChange((next) => {
         // One account's search terms are not the next one's.
         forgetRemembered();
+        // Nor are its notifications: whoever signs in next turns on their own.
+        if (next === null) void disablePush().catch(() => undefined);
         setUser(next);
       }),
     [],

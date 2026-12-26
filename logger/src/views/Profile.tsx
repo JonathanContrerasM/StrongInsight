@@ -18,6 +18,7 @@ import { downloadText } from '../../../src/ui/download';
 import { useStore } from '../state/store';
 import { DangerZone } from './DangerZone';
 import { InstallCard } from './Install';
+import { RestAlerts } from './RestAlerts';
 
 type Pending = { text: string; filename: string; peek: HeaderPeek };
 type Outcome = { filename: string; workouts: number; sets: number; replaced: number; from: Date | null; to: Date | null };
@@ -543,7 +544,7 @@ export function Profile({ onPrivacy }: { onPrivacy: () => void }) {
               onChange={(unit) => void save({ unit })}
             />
           </Field>
-          <Field label="Rest timer" hint="Starts when you tick a set. It can only alert you while the app is on screen.">
+          <Field label="Rest timer" hint="Starts when you tick a set. Beeps while the app is on screen.">
             <Select value={String(store.profile.restSeconds)} onChange={(e) => void save({ restSeconds: Number(e.target.value) })}>
               <option value="0">Off</option>
               {[60, 90, 120, 150, 180, 240, 300].map((s) => (
@@ -553,6 +554,7 @@ export function Profile({ onPrivacy }: { onPrivacy: () => void }) {
               ))}
             </Select>
           </Field>
+          {store.profile.restSeconds > 0 && <RestAlerts />}
           {error && <Notice tone="danger">{error}</Notice>}
         </div>
       </Card>
