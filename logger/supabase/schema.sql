@@ -148,9 +148,9 @@ revoke all
 -- functions/rest-alert as well; without it, everything here just stays idle.
 --
 -- A rest in progress is one row, removed the moment its notification is sent,
--- or when the rest is skipped. Every few seconds the database looks for rests
--- about to end and hands them to the function, which waits for the exact
--- moment and sends.
+-- or when the rest is skipped. While there is such a row, and only then, the
+-- database looks every five seconds for rests about to end and hands them to
+-- the function, which waits for the exact moment and sends.
 -- ---------------------------------------------------------------------------
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
@@ -192,6 +192,32 @@ alter table public.push_config enable row level security;
 revoke all on public.push_config from anon, authenticated;
 grant select, update on public.push_config to service_role;
 
+-- Starts the five-second job when a rest is stored. send_due_rest_alerts stops
+-- it again once there are none, so nothing runs while nobody is training.
+--
+-- Both take the same lock before looking. Without it, a rest stored just as the
+-- job decides to stop could be left with no job to send it.
+create or replace function public.watch_rest_alerts()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform pg_advisory_xact_lock(hashtext('stronglog-rest-alerts'));
+  if not exists (select 1 from cron.job where jobname = 'stronglog-rest-alerts') then
+    perform cron.schedule('stronglog-rest-alerts', '5 seconds', 'select public.send_due_rest_alerts()');
+  end if;
+  return null;
+end;
+$$;
+revoke all on function public.watch_rest_alerts() from public, anon, authenticated;
+
+drop trigger if exists watch_rest_alerts on public.rest_alerts;
+create trigger watch_rest_alerts
+  after insert or update of ends_at on public.rest_alerts
+  for each statement execute function public.watch_rest_alerts();
+
 create or replace function public.send_due_rest_alerts()
 returns void
 language plpgsql
@@ -201,12 +227,19 @@ declare
   config public.push_config;
   due    jsonb;
 begin
+  -- Left over from a send that failed. A rest this old helps nobody.
+  delete from public.rest_alerts where ends_at < now() - interval '5 minutes';
+
+  perform pg_advisory_xact_lock(hashtext('stronglog-rest-alerts'));
+  if not exists (select 1 from public.rest_alerts) then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'stronglog-rest-alerts';
+    return;
+  end if;
+
   select * into config from public.push_config where id = 1;
   if config.url is null then
     return;
   end if;
-  -- Left over from a send that failed. A rest this old helps nobody.
-  delete from public.rest_alerts where ends_at < now() - interval '5 minutes';
   with claimed as (
     update public.rest_alerts set claimed_at = now()
     where claimed_at is null and ends_at <= now() + interval '8 seconds'
@@ -226,12 +259,14 @@ $$;
 revoke all on function public.send_due_rest_alerts() from public, anon, authenticated;
 
 -- Scheduling under a name that exists replaces it, so this is safe to run again.
+-- The first one stops itself on its first run if no rest is stored.
 select cron.schedule('stronglog-rest-alerts', '5 seconds', 'select public.send_due_rest_alerts()');
--- pg_cron logs every run; every five seconds adds up, so keep one day of it.
+-- pg_cron logs every run; keep one day of it. Matched by command, because the
+-- job above gets a new id each time it starts.
 select cron.schedule('stronglog-rest-alerts-log', '17 3 * * *', $$
   delete from cron.job_run_details
   where end_time < now() - interval '1 day'
-    and jobid in (select jobid from cron.job where jobname like 'stronglog-rest-alerts%')
+    and command like '%send_due_rest_alerts%'
 $$);
 
 -- Tell the API (PostgREST) to re-read the tables now, so a column added above

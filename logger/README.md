@@ -125,8 +125,8 @@ keeps them in `push_config`, which no signed-in user can read. On an iPhone this
 needs iOS 16.4 and StrongLog opened from the Home Screen.
 
 How it works: ticking a set writes one row to `rest_alerts` (when, and where the
-device is reached). A database job looks every five seconds for rests about to
-end and hands them to the function, which waits for the exact moment, takes the
+device is reached). While any such row exists, a database job looks every five
+seconds for rests about to end (it stops itself when there are none) and hands them to the function, which waits for the exact moment, takes the
 row and sends. Skipping deletes the row and +15 moves it, so neither sends a stale
 alert. If nothing arrives, look at the function's logs, then at
 `select * from net._http_response order by created desc limit 5;`.
